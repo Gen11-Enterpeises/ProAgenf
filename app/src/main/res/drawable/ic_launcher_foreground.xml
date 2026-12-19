@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A simple shield: Guardian's mark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,20 L80,30 L80,52 C80,70 68,83 54,88 C40,83 28,70 28,52 L28,30 Z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M48,54 L44,58 L52,66 L68,46 L63,42 L51,56 Z" />
+</vector>

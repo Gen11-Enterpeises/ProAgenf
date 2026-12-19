@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Lets us list installed launchable apps on Android 11+ without the broad
+         QUERY_ALL_PACKAGES permission. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!-- Monitoring -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Keeping the guardian alive so session timers are accurate -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Only used for: the optional AI accountability/tutor calls, and the
+         optional Google Drive report/memory sync — both are off until you turn
+         them on and sign in yourself. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Lets Guardian delegate to your phone's own Clock app for wake-up/study
+         alarms, rather than building and maintaining its own alarm UI. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+    <!-- On-device speech recognition for voice input to the AI tutor — never
+         sent to a server beyond the device's own (optionally offline) recognizer. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Declared for forward-compatibility with newer Android versions' screen-
+         capture rules; the explicit, user-triggered "Explain what's on screen"
+         single screenshot (see ScreenCaptureActivity) does not run a foreground
+         service of this type today — see that file's own comment on the gap. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <!-- "Call X" / "message X" voice or text commands — both always require an
+         explicit "yes" from you first (see AiTutorActivity's pendingAction
+         confirmation flow); Guardian never calls or texts anyone unprompted. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Optional: lets Guardian resolve a contact's name ("call Mom") to a
+         number. If you decline this permission, Guardian will ask for the raw
+         phone number instead rather than failing silently. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <application
+        android:name=".GuardianApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Guardian">
+
+        <activity
+            android:name=".ui.SplashActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Guardian.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".ui.OnboardingActivity" android:exported="false" />
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Guardian.Dashboard" />
+        <activity android:name=".ui.AppSelectionActivity" android:exported="false" />
+        <activity android:name=".ui.StudyTargetActivity" android:exported="false" />
+        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity android:name=".ui.ReportsActivity" android:exported="false" />
+        <activity android:name=".ui.AiTutorActivity" android:exported="false" />
+        <activity android:name=".ui.AlarmsActivity" android:exported="false" />
+
+        <!-- The session-grant / "why do you need this?" screen. Shown over whatever
+             app the user just opened, as a normal (not system-alert-window) activity
+             launched from the accessibility service, which is more reliable across
+             OEM skins than a raw overlay window and is fully visible/dismissible by
+             the user at all times -->
+        <activity
+            android:name=".ui.PermissionGateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Guardian.Gate" />
+
+        <!-- Same translucent "shown over whatever app you're in" pattern as the
+             gate screen above, for the scroll nudge and the floater's quick menu. -->
+        <activity
+            android:name=".ui.ScrollNudgeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Guardian.Gate" />
+
+        <activity
+            android:name=".ui.QuickMenuActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Guardian.Gate" />
+
+        <!-- Deliberately NOT singleTask: each "Explain this" tap is its own
+             one-shot capture, not something to resume into. -->
+        <activity
+            android:name=".ui.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Guardian.Gate" />
+
+        <service
+            android:name=".service.GuardianAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".service.GuardianForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a persistent notification with the user's remaining distraction-app time so the app can keep accurate session timers while in the background." />
+        </service>
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.SessionExpiryReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.DailyResetReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.StudyReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.MorningBriefingReceiver"
+            android:exported="false" />
+
+    </application>
+</manifest>

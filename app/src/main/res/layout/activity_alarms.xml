@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/dash_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Alarms"
+            android:textColor="@color/dash_text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <!-- Wake-up -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_dash_card"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Wake-up time"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/wakeTimeValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/dash_text_primary"
+                    android:textSize="18sp"
+                    android:text="Not set" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setWakeTimeButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Pick time" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Opens your phone's own Clock app with this time pre-filled, so the real alarm (sound, snooze, lock-screen behaviour) is handled by Android itself."
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Study start -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_dash_card"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Study session — start reminder"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/studyStartValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/dash_text_primary"
+                    android:textSize="18sp"
+                    android:text="Not set" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setStudyStartButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Pick time" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Study end -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_dash_card"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Study session — end reminder"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/studyEndValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/dash_text_primary"
+                    android:textSize="18sp"
+                    android:text="Not set" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setStudyEndButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Pick time" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Morning briefing -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_dash_card"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="&quot;Good morning&quot; briefing"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/morningBriefingValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/dash_text_primary"
+                    android:textSize="18sp"
+                    android:text="Not set" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setMorningBriefingButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Pick time" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="This is Guardian's own alarm, separate from the Clock app above — Guardian has no way to know when a Clock-app alarm actually rings, so this is what lets it greet you and read out today's plan automatically. You can also just say \u201Cgood morning\u201D to Guardian any time."
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Study reminders are plain local notifications — no network, no account needed — and re-arm themselves daily and after a restart."
+            android:textColor="@color/dash_text_secondary"
+            android:textSize="12sp" />
+
+    </LinearLayout>
+</ScrollView>

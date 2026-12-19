@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Guardian" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/guardian_primary</item>
+        <item name="colorPrimaryDark">@color/guardian_primary_dark</item>
+        <item name="colorAccent">@color/guardian_accent</item>
+    </style>
+</resources>

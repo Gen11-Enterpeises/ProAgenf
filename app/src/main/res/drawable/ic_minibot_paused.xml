@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same bot, dimmed grey — shown while monitoring is frozen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#1C1C1C"
+        android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <path
+        android:fillColor="#6E6E6E"
+        android:pathData="M14,20 a10,8 0 0 1 20,0 v6 a10,8 0 0 1 -20,0 Z" />
+    <path android:fillColor="#1C1C1C" android:pathData="M19,22 h3 M27,22 h3" android:strokeColor="#1C1C1C" android:strokeWidth="2" />
+</vector>
