@@ -30,14 +30,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # GitHub's own ubuntu-latest runners already ship a full Android SDK
-      # (cmdline-tools + ANDROID_HOME pre-set) — no separate "set up Android
-      # SDK" action is needed. (An earlier version of this workflow used
+      # GitHub's own ubuntu-latest runners already ship a full Android SDK at
+      # /usr/local/lib/android/sdk — no separate "set up Android SDK" action
+      # is needed. (An earlier version of this workflow used
       # android-actions/setup-android@v3 for that, but its default install
       # step tries to fetch the legacy "tools" package, which Google removed
       # from the SDK repository years ago — that made every run fail here
       # with "Warning: Failed to find package 'tools'" before a single Gradle
-      # command ran. Using the runner's own preinstalled SDK avoids it.)
+      # command ran.) The SDK is preinstalled, but sdkmanager isn't on PATH
+      # by default without that action, so find it and add it ourselves —
+      # exporting to GITHUB_PATH/GITHUB_ENV here only takes effect in later
+      # steps, which is why this is a separate step from the one that uses it.
+      - name: Locate the preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          CMDLINE_TOOLS_BIN=$(dirname "$(find /usr/local/lib/android/sdk/cmdline-tools -maxdepth 2 -name sdkmanager | sort -V | tail -n1)")
+          echo "Found sdkmanager in: $CMDLINE_TOOLS_BIN"
+          echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
+
       - name: Accept Android SDK licenses & install required packages
         run: |
           yes | sdkmanager --licenses > /dev/null || true
