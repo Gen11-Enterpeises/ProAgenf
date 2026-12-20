@@ -37,7 +37,7 @@ class StudyReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         manager?.notify(Constants.STUDY_REMINDER_NOTIFICATION_ID + minutesOfDay, notification)
 
-        if (minutesOfDay >= 0) scheduleNext(context, minutesOfDay, message)
+        if (minutesOfDay >= 0) schedule(context, minutesOfDay, message)
     }
 
     companion object {
