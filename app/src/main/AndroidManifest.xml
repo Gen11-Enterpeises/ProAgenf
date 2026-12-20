@@ -11,6 +11,14 @@
         </intent>
     </queries>
 
+    <!-- CALL_PHONE/SEND_SMS and RECORD_AUDIO below imply telephony and
+         microphone hardware to lint/Play, but neither is essential to using
+         Guardian (calling/texting/voice input just aren't available without
+         it) — so mark both features as not required, which also keeps the
+         app installable on Chrome OS and other devices lacking them. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- Monitoring -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
