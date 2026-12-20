@@ -136,6 +136,7 @@ class ScrollNudgeActivity : AppCompatActivity() {
         // Dismissing without an answer defaults to "keep watching" — this is a
         // nudge, never a trap with no safe way out. No extra session is
         // granted in this path; whatever time was already running continues.
+        super.onBackPressed()
         voiceController.stopListening()
         finish()
     }

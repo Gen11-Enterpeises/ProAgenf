@@ -42,6 +42,7 @@ class GuardianForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_REFRESH_BOT) {
             showOrRefreshFloatingBot()
         }
