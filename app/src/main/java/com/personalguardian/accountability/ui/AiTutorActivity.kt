@@ -527,8 +527,9 @@ class AiTutorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val pick = withContext(Dispatchers.IO) {
                 runCatching {
+                    val keyStore = GuardianApplication.from(this@AiTutorActivity).secureKeyStore
                     val candidates = YouTubeSearchClient(youtubeApiKey).searchEnglishBiased(query)
-                    VideoRanker(openAiKey).pickBest(query, candidates)
+                    VideoRanker(openAiKey, keyStore.aiBaseUrl, keyStore.aiModel).pickBest(query, candidates)
                 }.getOrNull()
             }
 
@@ -550,12 +551,16 @@ class AiTutorActivity : AppCompatActivity() {
         sending = true
         binding.sendButton.isEnabled = false
         val thinkingView = appendBubble("Thinking…", isUser = false)
+        val keyStore = GuardianApplication.from(this).secureKeyStore
 
         lifecycleScope.launch {
             val systemPrompt = buildSystemPrompt()
             val reply = withContext(Dispatchers.IO) {
                 runCatching {
-                    AiChatClient().send(apiKey, systemPrompt, messages.takeLast(20))
+                    AiChatClient().send(
+                        apiKey, systemPrompt, messages.takeLast(20),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
                 }.getOrElse { "Sorry — I couldn't reach the AI service just now. Please try again in a moment." }
             }
 

@@ -3,6 +3,13 @@ package com.personalguardian.accountability.util
 object Constants {
     const val PREFS_NAME = "guardian_secure_prefs"
     const val KEY_OPENAI_API_KEY = "openai_api_key"
+    // Lets the AI features point at any OpenAI-compatible endpoint (OpenRouter,
+    // Groq, a local server, etc.), not just api.openai.com — many free-tier
+    // providers only work once you can set both of these.
+    const val KEY_AI_BASE_URL = "ai_base_url"
+    const val KEY_AI_MODEL = "ai_model"
+    const val DEFAULT_AI_BASE_URL = "https://api.openai.com/v1/chat/completions"
+    const val DEFAULT_AI_MODEL = "gpt-4o-mini"
     const val KEY_AI_ENABLED = "ai_enabled"
     const val KEY_DEFAULT_SESSION_MINUTES = "default_session_minutes"
     const val KEY_ONBOARDING_DONE = "onboarding_done"

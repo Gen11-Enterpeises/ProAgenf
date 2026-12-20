@@ -143,7 +143,7 @@ class GuardianAccessibilityService : AccessibilityService() {
                         packageName
                     }
                     category = runCatching {
-                        classifier.classifyWithAi(keyStore.openAiApiKey!!, title, appLabel)
+                        classifier.classifyWithAi(keyStore.openAiApiKey!!, title, appLabel, keyStore.aiBaseUrl, keyStore.aiModel)
                     }.getOrDefault(ContentCategory.UNKNOWN)
                 }
 

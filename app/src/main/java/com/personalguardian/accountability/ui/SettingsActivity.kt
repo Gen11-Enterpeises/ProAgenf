@@ -24,6 +24,28 @@ class SettingsActivity : AppCompatActivity() {
         binding.aiEnableSwitch.isChecked = keyStore.aiEnabled
         binding.aiKeyStatus.text = if (keyStore.hasAiKey()) getString(R.string.ai_key_saved) else ""
 
+        // Blank fields mean "use the OpenAI default" (see SecureKeyStore.aiBaseUrl/aiModel) —
+        // only show a value here if the user actually set something other than that default,
+        // so the hint text keeps explaining what leaving it blank does.
+        binding.aiBaseUrlInput.setText(
+            keyStore.aiBaseUrl.takeIf { it != Constants.DEFAULT_AI_BASE_URL } ?: ""
+        )
+        binding.aiModelInput.setText(
+            keyStore.aiModel.takeIf { it != Constants.DEFAULT_AI_MODEL } ?: ""
+        )
+        binding.aiBaseUrlInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                val value = binding.aiBaseUrlInput.text?.toString()?.trim()
+                keyStore.aiBaseUrl = value.takeUnless { it.isNullOrBlank() } ?: Constants.DEFAULT_AI_BASE_URL
+            }
+        }
+        binding.aiModelInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                val value = binding.aiModelInput.text?.toString()?.trim()
+                keyStore.aiModel = value.takeUnless { it.isNullOrBlank() } ?: Constants.DEFAULT_AI_MODEL
+            }
+        }
+
         binding.sessionMinutesInput.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 val minutes = binding.sessionMinutesInput.text.toString().toIntOrNull()

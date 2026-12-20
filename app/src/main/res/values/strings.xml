@@ -45,7 +45,10 @@
     <string name="ai_key_label">OpenAI API key</string>
     <string name="ai_key_hint">sk-...</string>
     <string name="ai_key_saved">Key saved securely on this device</string>
-    <string name="ai_disclaimer">Your reason text and the app name are sent to OpenAI only when you grant a session with this toggle on. Nothing else about your phone is shared. Guardian works fully offline with this off.</string>
+    <string name="ai_provider_label">AI provider (defaults to OpenAI — leave blank unless you use a different key, e.g. OpenRouter, Groq)</string>
+    <string name="ai_base_url_hint">API URL, e.g. https://openrouter.ai/api/v1/chat/completions</string>
+    <string name="ai_model_hint">Model name, e.g. openai/gpt-4o-mini or llama-3.1-8b-instant</string>
+    <string name="ai_disclaimer">Your reason text and the app name are sent to your configured AI provider (OpenAI by default) only when you grant a session with this toggle on. Nothing else about your phone is shared. Guardian works fully offline with this off.</string>
     <string name="session_length_label">Default session length (minutes)</string>
     <string name="revoke_permissions_hint">Manage permissions in system Settings → Apps → Guardian</string>
     <string name="honesty_note">Guardian is built to be honest with you, not unbeatable. You can always uninstall it, disable its Accessibility Service, or turn off monitoring in system settings — it will never hide itself or pretend otherwise.</string>

@@ -2,6 +2,7 @@ package com.personalguardian.accountability.youtube
 
 import com.personalguardian.accountability.ai.AiChatClient
 import com.personalguardian.accountability.ai.ChatMessage
+import com.personalguardian.accountability.util.Constants
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,7 +27,11 @@ data class RankedPick(
  * text-based check can tell apart from a genuinely English lecture without
  * actually listening to it. This does the best available job with text alone.
  */
-class VideoRanker(private val apiKey: String?) {
+class VideoRanker(
+    private val apiKey: String?,
+    private val baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+    private val model: String = Constants.DEFAULT_AI_MODEL
+) {
 
     fun pickBest(query: String, candidatesInYouTubeOrder: List<YouTubeCandidate>): RankedPick? {
         // Hard filter: a non-Latin-script title/description is never picked for
@@ -76,7 +81,10 @@ class VideoRanker(private val apiKey: String?) {
             "it might not be in English, still pick the most likely one but say so in the reasoning."
 
         val userContent = "Query: $query\nCandidates: $listJson"
-        val reply = AiChatClient().send(apiKey!!, systemPrompt, listOf(ChatMessage("user", userContent)))
+        val reply = AiChatClient().send(
+            apiKey!!, systemPrompt, listOf(ChatMessage("user", userContent)),
+            baseUrl = baseUrl, model = model
+        )
 
         val jsonStart = reply.indexOf('{')
         val jsonEnd = reply.lastIndexOf('}')

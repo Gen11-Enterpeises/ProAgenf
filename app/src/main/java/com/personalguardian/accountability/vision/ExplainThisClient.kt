@@ -3,6 +3,7 @@ package com.personalguardian.accountability.vision
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import com.personalguardian.accountability.ai.AiChatClient
+import com.personalguardian.accountability.util.Constants
 import java.io.ByteArrayOutputStream
 
 /**
@@ -16,7 +17,12 @@ object ExplainThisClient {
 
     private const val MAX_DIMENSION = 900
 
-    fun explain(apiKey: String, frame: Bitmap): String {
+    fun explain(
+        apiKey: String,
+        frame: Bitmap,
+        baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+        model: String = Constants.DEFAULT_AI_MODEL
+    ): String {
         val resized = downscale(frame, MAX_DIMENSION)
         val base64 = toBase64Jpeg(resized)
         val prompt = "This is a single frame from whatever I was just looking at on my phone " +
@@ -25,7 +31,7 @@ object ExplainThisClient {
             "beginner, step by step, with a short concrete example if it helps. If the image doesn't " +
             "show anything explainable (a home screen, a blank frame, etc.), say so plainly instead " +
             "of inventing an explanation."
-        return AiChatClient().sendWithImage(apiKey, prompt, base64)
+        return AiChatClient().sendWithImage(apiKey, prompt, base64, baseUrl = baseUrl, model = model)
     }
 
     private fun downscale(bitmap: Bitmap, maxDimension: Int): Bitmap {

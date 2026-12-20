@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import com.personalguardian.accountability.util.Constants
 import java.util.concurrent.TimeUnit
 
 /**
@@ -46,8 +47,14 @@ class ContentClassifier {
      * Only called when the local keyword pass is UNKNOWN and AI is enabled —
      * keeps the vast majority of classifications fully offline and instant.
      */
-    fun classifyWithAi(apiKey: String, title: String, appLabel: String): ContentCategory {
-        val url = URL("https://api.openai.com/v1/chat/completions")
+    fun classifyWithAi(
+        apiKey: String,
+        title: String,
+        appLabel: String,
+        baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+        model: String = Constants.DEFAULT_AI_MODEL
+    ): ContentCategory {
+        val url = URL(baseUrl)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
@@ -58,7 +65,7 @@ class ContentClassifier {
         }
 
         val body = JSONObject().apply {
-            put("model", "gpt-4o-mini")
+            put("model", model)
             put("temperature", 0.0)
             put("max_tokens", 3)
             put(

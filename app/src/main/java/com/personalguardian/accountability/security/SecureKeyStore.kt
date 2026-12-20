@@ -31,6 +31,19 @@ class SecureKeyStore(context: Context) {
         get() = prefs.getString(Constants.KEY_OPENAI_API_KEY, null)
         set(value) = prefs.edit().putString(Constants.KEY_OPENAI_API_KEY, value).apply()
 
+    /** Defaults to OpenAI's own endpoint, but any OpenAI-compatible provider
+     * (OpenRouter, Groq, a self-hosted server, etc.) works if you point this
+     * at its /chat/completions URL and set [aiModel] to a model name it serves. */
+    var aiBaseUrl: String
+        get() = prefs.getString(Constants.KEY_AI_BASE_URL, null)?.takeIf { it.isNotBlank() }
+            ?: Constants.DEFAULT_AI_BASE_URL
+        set(value) = prefs.edit().putString(Constants.KEY_AI_BASE_URL, value).apply()
+
+    var aiModel: String
+        get() = prefs.getString(Constants.KEY_AI_MODEL, null)?.takeIf { it.isNotBlank() }
+            ?: Constants.DEFAULT_AI_MODEL
+        set(value) = prefs.edit().putString(Constants.KEY_AI_MODEL, value).apply()
+
     var aiEnabled: Boolean
         get() = prefs.getBoolean(Constants.KEY_AI_ENABLED, false)
         set(value) = prefs.edit().putBoolean(Constants.KEY_AI_ENABLED, value).apply()

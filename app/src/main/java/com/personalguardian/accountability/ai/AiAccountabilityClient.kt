@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import com.personalguardian.accountability.util.Constants
 import java.util.concurrent.TimeUnit
 
 /**
@@ -34,14 +35,16 @@ class AiAccountabilityClient {
         reasonText: String?,
         distractionMinutesToday: Int,
         studyTargetMinutes: Int?,
-        hasNetwork: Boolean
+        hasNetwork: Boolean,
+        baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+        model: String = Constants.DEFAULT_AI_MODEL
     ): Result {
         if (apiKey.isNullOrBlank() || !hasNetwork) {
             return Result(localHeuristicAdvice(appLabel, reasonText, distractionMinutesToday, studyTargetMinutes), false)
         }
 
         return try {
-            val advice = callOpenAi(apiKey, appLabel, reasonText, distractionMinutesToday, studyTargetMinutes)
+            val advice = callOpenAi(apiKey, appLabel, reasonText, distractionMinutesToday, studyTargetMinutes, baseUrl, model)
             Result(advice, true)
         } catch (t: Throwable) {
             Result(localHeuristicAdvice(appLabel, reasonText, distractionMinutesToday, studyTargetMinutes), false)
@@ -53,9 +56,11 @@ class AiAccountabilityClient {
         appLabel: String,
         reasonText: String?,
         distractionMinutesToday: Int,
-        studyTargetMinutes: Int?
+        studyTargetMinutes: Int?,
+        baseUrl: String,
+        model: String
     ): String {
-        val url = URL("https://api.openai.com/v1/chat/completions")
+        val url = URL(baseUrl)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
@@ -77,7 +82,7 @@ class AiAccountabilityClient {
         }
 
         val body = JSONObject().apply {
-            put("model", "gpt-4o-mini")
+            put("model", model)
             put("temperature", 0.4)
             put("max_tokens", 80)
             put(

@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.personalguardian.accountability.util.Constants
 import java.util.concurrent.TimeUnit
 
 data class ChatMessage(val role: String, val content: String) // role: "user" | "assistant" | "system"
@@ -14,8 +15,14 @@ data class ChatMessage(val role: String, val content: String) // role: "user" | 
  */
 class AiChatClient {
 
-    fun send(apiKey: String, systemPrompt: String, history: List<ChatMessage>): String {
-        val url = URL("https://api.openai.com/v1/chat/completions")
+    fun send(
+        apiKey: String,
+        systemPrompt: String,
+        history: List<ChatMessage>,
+        baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+        model: String = Constants.DEFAULT_AI_MODEL
+    ): String {
+        val url = URL(baseUrl)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
@@ -32,7 +39,7 @@ class AiChatClient {
         }
 
         val body = JSONObject().apply {
-            put("model", "gpt-4o-mini")
+            put("model", model)
             put("temperature", 0.5)
             put("max_tokens", 600)
             put("messages", messages)
@@ -62,8 +69,14 @@ class AiChatClient {
      * already-captured frame (base64 JPEG, data-URI form) plus a prompt, and
      * nothing else: no conversation history, no other app data.
      */
-    fun sendWithImage(apiKey: String, prompt: String, imageBase64Jpeg: String): String {
-        val url = URL("https://api.openai.com/v1/chat/completions")
+    fun sendWithImage(
+        apiKey: String,
+        prompt: String,
+        imageBase64Jpeg: String,
+        baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
+        model: String = Constants.DEFAULT_AI_MODEL
+    ): String {
+        val url = URL(baseUrl)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
@@ -84,7 +97,7 @@ class AiChatClient {
         }
 
         val body = JSONObject().apply {
-            put("model", "gpt-4o-mini")
+            put("model", model)
             put("temperature", 0.4)
             put("max_tokens", 500)
             put(

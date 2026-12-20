@@ -99,7 +99,9 @@ class PermissionGateActivity : AppCompatActivity() {
                     reasonText = reasonText,
                     distractionMinutesToday = usedMinutes,
                     studyTargetMinutes = target,
-                    hasNetwork = AiAccountabilityClient.hasNetwork(this@PermissionGateActivity)
+                    hasNetwork = AiAccountabilityClient.hasNetwork(this@PermissionGateActivity),
+                    baseUrl = keyStore.aiBaseUrl,
+                    model = keyStore.aiModel
                 )
             }
 

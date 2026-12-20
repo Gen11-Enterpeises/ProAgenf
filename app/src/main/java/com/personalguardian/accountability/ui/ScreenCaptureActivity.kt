@@ -148,7 +148,9 @@ class ScreenCaptureActivity : AppCompatActivity() {
         GlobalScope.launch(Dispatchers.IO) {
             val keyStore = GuardianApplication.from(appContext).secureKeyStore
             val apiKey = keyStore.openAiApiKey ?: return@launch
-            val explanation = runCatching { ExplainThisClient.explain(apiKey, bitmap) }
+            val explanation = runCatching {
+                ExplainThisClient.explain(apiKey, bitmap, keyStore.aiBaseUrl, keyStore.aiModel)
+            }
                 .getOrElse { "Sorry — couldn't reach the AI service just now. Try again in a moment." }
 
             withContext(Dispatchers.Main) {
