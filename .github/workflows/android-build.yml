@@ -45,7 +45,12 @@ jobs:
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          CMDLINE_TOOLS_BIN=$(dirname "$(find /usr/local/lib/android/sdk/cmdline-tools -maxdepth 2 -name sdkmanager | sort -V | tail -n1)")
+          SDKMANAGER_PATH=$(find /usr/local/lib/android/sdk/cmdline-tools -maxdepth 3 -name sdkmanager | sort -V | tail -n1)
+          if [ -z "$SDKMANAGER_PATH" ]; then
+            echo "::error::Could not find sdkmanager under /usr/local/lib/android/sdk/cmdline-tools — the runner image's Android SDK layout may have changed."
+            exit 1
+          fi
+          CMDLINE_TOOLS_BIN=$(dirname "$SDKMANAGER_PATH")
           echo "Found sdkmanager in: $CMDLINE_TOOLS_BIN"
           echo "$CMDLINE_TOOLS_BIN" >> "$GITHUB_PATH"
 
