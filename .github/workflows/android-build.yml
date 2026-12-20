@@ -11,6 +11,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    # A step's `if:` condition cannot read the `secrets` context directly —
+    # GitHub Actions only allows github/needs/vars/env/steps/inputs there, not
+    # secrets (this was a real bug: it made the whole workflow fail to start
+    # at all, with conclusion "startup_failure" and zero jobs, before a single
+    # line of it ran). The fix is the standard one: copy the secret's
+    # presence into a job-level env var here, then check THAT in the step.
+    env:
+      HAS_RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,7 +69,7 @@ jobs:
       # generated fresh in this job (never committed), unless you supply your
       # own signing secrets below — see README "Signing a release build".
       - name: Prepare release signing (optional — falls back to a throwaway key)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_RELEASE_KEYSTORE == 'true' }}
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
           echo "RELEASE_STORE_FILE=$(pwd)/release.keystore" >> $GITHUB_ENV
