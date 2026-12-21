@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dashboard backdrop: the plain dark fill plus a faint radial cyan glow
+     anchored top-center, standing in for a HUD "ambient light" instead of a
+     flat solid color. Cheap (one layer-list, no bitmaps) so it costs nothing
+     extra to draw. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/dash_background" />
+        </shape>
+    </item>
+    <item android:gravity="center_horizontal|top">
+        <shape android:shape="oval">
+            <size android:width="520dp" android:height="420dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="260dp"
+                android:startColor="#1500E5FF"
+                android:centerColor="#0800E5FF"
+                android:endColor="#0000E5FF" />
+        </shape>
+    </item>
+</layer-list>
