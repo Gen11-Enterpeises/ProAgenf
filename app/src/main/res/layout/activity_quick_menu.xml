@@ -43,6 +43,14 @@
                 android:text="🖼 Explain what's on screen" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/openDashboardButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:text="📊 Open dashboard" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/dismissButton"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="match_parent"

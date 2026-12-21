@@ -1,9 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/dash_background">
+
+    <!-- The Jarvis HUD orb: shows the live state of a hands-free voice
+         conversation (idle / listening / thinking / speaking). Always present,
+         but only animates/changes once a conversation is actually running —
+         see AiTutorActivity's JarvisVoiceState wiring. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="20dp">
+
+        <View
+            android:id="@+id/jarvisOrbGlow"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_jarvis_orb_glow" />
+
+        <ImageView
+            android:id="@+id/jarvisOrbIcon"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_minibot"
+            android:contentDescription="@string/app_name" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/jarvisStatusLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="IDLE"
+        android:textColor="@color/dash_neon_cyan"
+        android:textSize="11sp"
+        android:letterSpacing="0.2"
+        android:textStyle="bold" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/endVoiceChatButton"
+        style="@style/Widget.MaterialComponents.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:text="End voice chat"
+        android:textColor="@color/dash_neon_magenta"
+        android:textSize="12sp"
+        android:visibility="gone"
+        tools:visibility="visible" />
 
     <TextView
         android:layout_width="match_parent"

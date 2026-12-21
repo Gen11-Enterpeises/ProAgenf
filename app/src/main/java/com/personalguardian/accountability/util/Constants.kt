@@ -46,6 +46,11 @@ object Constants {
     const val EXTRA_PACKAGE_NAME = "extra_package_name"
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_TASK_SUMMARY = "extra_task_summary"
+    // Set when AiTutorActivity is opened by tapping the floating companion —
+    // puts it straight into a hands-free, continuous voice back-and-forth
+    // (listen -> reply -> speak -> listen again) instead of waiting for a typed
+    // message or a manual mic tap.
+    const val EXTRA_AUTO_LISTEN = "extra_auto_listen"
     const val ACTION_EXPLAIN_RESULT = "com.personalguardian.accountability.action.EXPLAIN_RESULT"
     const val ACTION_MORNING_BRIEFING = "com.personalguardian.accountability.action.MORNING_BRIEFING"
     const val MORNING_BRIEFING_NOTIFICATION_ID = 1003

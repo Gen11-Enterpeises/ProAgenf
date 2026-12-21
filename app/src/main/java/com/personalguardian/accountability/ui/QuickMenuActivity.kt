@@ -30,6 +30,10 @@ class QuickMenuActivity : AppCompatActivity() {
             startActivity(Intent(this, ScreenCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         }
+        binding.openDashboardButton.setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+        }
         binding.dismissButton.setOnClickListener { finish() }
     }
 }

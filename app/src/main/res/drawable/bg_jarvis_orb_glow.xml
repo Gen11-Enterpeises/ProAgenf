@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soft radial cyan glow behind the Jarvis orb icon. Its color is swapped at
+     runtime (cyan=idle/listening, magenta=speaking, amber=thinking) by
+     AiTutorActivity in response to JarvisVoiceState — see updateOrbState(). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="48dp"
+        android:startColor="#5500E5FF"
+        android:centerColor="#2200E5FF"
+        android:endColor="#0000E5FF" />
+</shape>

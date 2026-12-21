@@ -24,6 +24,7 @@ import com.personalguardian.accountability.util.AppLookup
 import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.ContactsHelper
 import com.personalguardian.accountability.util.ScheduleContext
+import com.personalguardian.accountability.voice.JarvisVoiceState
 import com.personalguardian.accountability.voice.VoiceController
 import com.personalguardian.accountability.youtube.LectureLauncher
 import com.personalguardian.accountability.youtube.VideoRanker
@@ -86,6 +87,17 @@ class AiTutorActivity : AppCompatActivity() {
     private var sending = false
     private var pendingAction: PendingAction? = null
 
+    /** True when this screen was opened by tapping the floating companion —
+     * puts the whole conversation into a hands-free listen/speak/listen loop
+     * instead of waiting on typing or a manual mic tap. */
+    private var voiceConversationMode = false
+    /** Flips to false once the loop should stop (user said a stop phrase, hit
+     * "End voice chat", or left the screen) — checked before each re-listen
+     * so a reply that arrives after that point doesn't restart the mic. */
+    private var conversationActive = true
+    private var orbPulseAnimator: android.animation.ObjectAnimator? = null
+    private val orbStateListener: (JarvisVoiceState.State) -> Unit = { state -> updateOrbState(state) }
+
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -130,6 +142,8 @@ class AiTutorActivity : AppCompatActivity() {
             binding.sendButton.isEnabled = false
         }
 
+        JarvisVoiceState.addListener(orbStateListener)
+
         binding.sendButton.setOnClickListener { onSendClicked(binding.messageInput.text?.toString()) }
         binding.micButton.setOnClickListener { onMicClicked() }
         binding.voiceReplyToggle.isChecked = keyStore.voiceReplyEnabled
@@ -138,9 +152,29 @@ class AiTutorActivity : AppCompatActivity() {
         intent.getStringExtra(Constants.EXTRA_TASK_SUMMARY)?.let { taskSummary ->
             val greeting = "Time's up on that — let's get back to $taskSummary. " +
                 "Want me to open anything, or have a question about it?"
-            appendBubble(greeting, isUser = false)
+            appendBubble(greeting, isUser = false, speakNow = false)
             messages.add(ChatMessage("assistant", greeting))
             if (keyStore.voiceReplyEnabled) voiceController.speak(greeting)
+        }
+
+        voiceConversationMode = intent.getBooleanExtra(Constants.EXTRA_AUTO_LISTEN, false)
+        if (voiceConversationMode) {
+            // The manual toggle is moot here — a hands-free conversation always
+            // speaks its replies, regardless of that per-typed-chat setting.
+            binding.voiceReplyToggle.visibility = android.view.View.GONE
+            binding.endVoiceChatButton.visibility = android.view.View.VISIBLE
+            binding.endVoiceChatButton.setOnClickListener {
+                endConversation("Okay, I'll stop listening. Tap me again whenever you need me.")
+            }
+            if (apiKeyMissing(keyStore)) {
+                appendBubble(
+                    "Add an AI key in Settings first (OpenAI or a custom provider), and I can start chatting.",
+                    isUser = false
+                )
+                conversationActive = false
+            } else {
+                onMicClicked() // reuses the existing permission-check → startListening() flow
+            }
         }
 
         lifecycleScope.launch {
@@ -176,19 +210,63 @@ class AiTutorActivity : AppCompatActivity() {
         }
     }
 
+    private var consecutiveListenErrors = 0
+
     private fun startListening() {
+        if (voiceConversationMode && !conversationActive) return
         binding.micButton.text = "🎙 Listening…"
+        JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
         voiceController.startListening(
             onResult = { text ->
+                consecutiveListenErrors = 0
                 binding.micButton.text = "🎤"
                 binding.messageInput.setText(text)
                 onSendClicked(text)
             },
             onError = { message ->
                 binding.micButton.text = "🎤"
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                if (voiceConversationMode && conversationActive) {
+                    consecutiveListenErrors++
+                    if (consecutiveListenErrors < 4) {
+                        // Don't let one misheard/silent attempt silently end the
+                        // whole conversation — try again shortly. The short delay
+                        // (rather than an immediate retry) keeps this from
+                        // spinning tightly if the mic is erroring instantly.
+                        JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
+                        binding.root.postDelayed({ startListening() }, 500)
+                    } else {
+                        // Several misses in a row — likely nobody's actually
+                        // talking to it right now. Go quiet instead of listening
+                        // forever; tapping the mic or the floater starts it again.
+                        consecutiveListenErrors = 0
+                        endConversation("I'll stop listening for now — tap me again whenever you need me.")
+                    }
+                } else {
+                    JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                }
             }
         )
+    }
+
+    private fun apiKeyMissing(keyStore: com.personalguardian.accountability.security.SecureKeyStore): Boolean =
+        keyStore.openAiApiKey.isNullOrBlank()
+
+    private val stopPhrases = listOf(
+        "stop", "stop listening", "that's all", "thats all", "goodbye", "bye", "go to sleep", "quiet", "never mind that"
+    )
+
+    private fun isStopPhrase(lower: String): Boolean = stopPhrases.any { lower == it || lower == "$it." }
+
+    /** Ends the hands-free loop (but not the screen itself) — says one last
+     * thing, then goes idle and leaves the mic off until you tap it or the
+     * floater again. */
+    private fun endConversation(farewell: String) {
+        conversationActive = false
+        voiceController.stopListening()
+        appendBubble(farewell, isUser = false, speakNow = false)
+        JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+        voiceController.speak(farewell) { JarvisVoiceState.update(JarvisVoiceState.State.IDLE) }
     }
 
     private fun onSendClicked(rawText: String?) {
@@ -203,6 +281,11 @@ class AiTutorActivity : AppCompatActivity() {
         appendBubble(text, isUser = true)
 
         val lower = text.lowercase()
+
+        if (voiceConversationMode && conversationActive && pendingAction == null && isStopPhrase(lower)) {
+            endConversation("Okay, I'll stop listening. Tap me again whenever you need me.")
+            return
+        }
 
         // A pending confirmation (open app / call / message / web lookup)
         // always takes priority over anything else you type/say next — "with
@@ -401,14 +484,13 @@ class AiTutorActivity : AppCompatActivity() {
 
     private fun routeToGoodMorning() {
         sending = true
-        val thinking = appendBubble("Good morning!", isUser = false)
+        val thinking = appendBubble("Good morning!", isUser = false, speakNow = false)
+        if (voiceConversationMode) JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
         lifecycleScope.launch {
-            val keyStore = GuardianApplication.from(this@AiTutorActivity).secureKeyStore
             val plan = ScheduleContext.summarizeFullDay(this@AiTutorActivity)
             val greeting = "Good morning! $plan"
-            thinking.text = greeting
             messages.add(ChatMessage("assistant", greeting))
-            if (keyStore.voiceReplyEnabled) voiceController.speak(greeting)
+            finalizeAssistantReply(thinking, greeting)
             sending = false
         }
     }
@@ -497,18 +579,20 @@ class AiTutorActivity : AppCompatActivity() {
 
     private fun routeToChatGpt(text: String, apiKey: String) {
         val cleaned = text.replace(Regex("(?i)ask chatgpt|chatgpt"), "").trim().ifBlank { text }
-        val bubble = appendBubble("Opening ChatGPT with your question…", isUser = false)
-        messages.add(ChatMessage("assistant", bubble.text.toString()))
+        val bubble = appendBubble("Opening ChatGPT with your question…", isUser = false, speakNow = false)
 
         GuardianAccessibilityService.pendingChatGptPrompt = cleaned
         val launchIntent = packageManager.getLaunchIntentForPackage(Constants.CHATGPT_PACKAGE)
-        if (launchIntent != null) {
+        val finalText = if (launchIntent != null) {
             startActivity(launchIntent)
+            bubble.text.toString()
         } else {
             GuardianAccessibilityService.pendingChatGptPrompt = null
-            bubble.text = "The ChatGPT app doesn't seem to be installed — I've kept your question here instead. " +
+            "The ChatGPT app doesn't seem to be installed — I've kept your question here instead. " +
                 "Want me to answer it myself?"
         }
+        messages.add(ChatMessage("assistant", finalText))
+        finalizeAssistantReply(bubble, finalText)
     }
 
     private fun routeToLecture(query: String, youtubeApiKey: String?, openAiKey: String) {
@@ -522,7 +606,8 @@ class AiTutorActivity : AppCompatActivity() {
         }
 
         sending = true
-        val thinking = appendBubble("Searching for an English-language lecture…", isUser = false)
+        val thinking = appendBubble("Searching for an English-language lecture…", isUser = false, speakNow = false)
+        if (voiceConversationMode) JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
 
         lifecycleScope.launch {
             val pick = withContext(Dispatchers.IO) {
@@ -534,13 +619,14 @@ class AiTutorActivity : AppCompatActivity() {
             }
 
             if (pick == null) {
-                thinking.text = "Couldn't find a confident English-language match for that — try rephrasing?"
+                finalizeAssistantReply(thinking, "Couldn't find a confident English-language match for that — try rephrasing?")
             } else {
                 val confidenceNote = if (pick.languageConfident) "" else
                     " (heads up — I can't be fully certain this is English until you watch it; " +
                         "YouTube's language metadata was inconclusive)"
-                thinking.text = "Opening \u201C${pick.candidate.title}\u201D — ${pick.reasoning}$confidenceNote"
-                messages.add(ChatMessage("assistant", thinking.text.toString()))
+                val summary = "Opening \u201C${pick.candidate.title}\u201D — ${pick.reasoning}$confidenceNote"
+                messages.add(ChatMessage("assistant", summary))
+                finalizeAssistantReply(thinking, summary)
                 withContext(Dispatchers.IO) { LectureLauncher.openVideo(this@AiTutorActivity, pick.candidate) }
             }
             sending = false
@@ -550,7 +636,8 @@ class AiTutorActivity : AppCompatActivity() {
     private fun routeToTutor(apiKey: String) {
         sending = true
         binding.sendButton.isEnabled = false
-        val thinkingView = appendBubble("Thinking…", isUser = false)
+        val thinkingView = appendBubble("Thinking…", isUser = false, speakNow = false)
+        if (voiceConversationMode) JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
         val keyStore = GuardianApplication.from(this).secureKeyStore
 
         lifecycleScope.launch {
@@ -564,11 +651,8 @@ class AiTutorActivity : AppCompatActivity() {
                 }.getOrElse { "Sorry — I couldn't reach the AI service just now. Please try again in a moment." }
             }
 
-            thinkingView.text = reply
             messages.add(ChatMessage("assistant", reply))
-            if (GuardianApplication.from(this@AiTutorActivity).secureKeyStore.voiceReplyEnabled) {
-                voiceController.speak(reply)
-            }
+            finalizeAssistantReply(thinkingView, reply)
 
             withContext(Dispatchers.IO) { memoryStore.save(messages) }
 
@@ -609,7 +693,13 @@ class AiTutorActivity : AppCompatActivity() {
         }
     }
 
-    private fun appendBubble(text: String, isUser: Boolean): TextView {
+    /** [speakNow] is false only for a placeholder bubble ("Thinking…", "Good
+     * morning!", "Searching for a lecture…") that a route function immediately
+     * overwrites with the real reply via [finalizeAssistantReply] — speaking
+     * the placeholder too would mean two utterances for one answer. Every
+     * other assistant bubble (including confirmation prompts like "Call Mom?
+     * yes/no") is final as soon as it's shown, so it defaults to true. */
+    private fun appendBubble(text: String, isUser: Boolean, speakNow: Boolean = true): TextView {
         val bubble = TextView(this).apply {
             this.text = text
             setTextColor(resources.getColor(R.color.dash_text_primary, theme))
@@ -628,10 +718,90 @@ class AiTutorActivity : AppCompatActivity() {
         }
         binding.messagesContainer.addView(bubble, params)
         binding.chatScroll.post { binding.chatScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        if (!isUser && speakNow) speakIfNeeded(text)
         return bubble
     }
 
+    /** Replaces a placeholder bubble's text with the real reply, then speaks
+     * it — the one path every async route (tutor answer, good-morning
+     * briefing, lecture search result, ChatGPT handoff) funnels its final
+     * text through, so voice coverage and the hands-free loop stay in one
+     * place instead of being wired into each route separately. */
+    private fun finalizeAssistantReply(bubble: TextView, text: String) {
+        bubble.text = text
+        speakIfNeeded(text)
+    }
+
+    /** In a hands-free conversation, every assistant line is spoken and, once
+     * it finishes, listening resumes automatically — the actual "listen,
+     * reply, speak, listen again" loop. Outside that mode, this falls back to
+     * the existing per-chat "speak replies aloud" toggle, unchanged. */
+    private fun speakIfNeeded(text: String) {
+        val keyStore = GuardianApplication.from(this).secureKeyStore
+        if (voiceConversationMode && conversationActive) {
+            voiceController.stopListening()
+            JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+            voiceController.speak(text) {
+                if (conversationActive) startListening() else JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+            }
+        } else if (keyStore.voiceReplyEnabled) {
+            voiceController.speak(text)
+        }
+    }
+
+    override fun onStop() {
+        // A truly backgrounded screen (home button, switching apps) shouldn't
+        // keep a hands-free loop running unattended — a transient system
+        // dialog (e.g. the mic permission prompt) triggers onPause, not
+        // onStop, so that case is unaffected.
+        if (voiceConversationMode) {
+            conversationActive = false
+            voiceController.stopListening()
+            JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+        }
+        super.onStop()
+    }
+
+    /** Recolors/repulses the HUD orb to match the live conversation state.
+     * Purely cosmetic — never gates any actual behavior, so a drawing glitch
+     * here can't break the voice loop itself. */
+    private fun updateOrbState(state: JarvisVoiceState.State) {
+        val colorRes = when (state) {
+            JarvisVoiceState.State.IDLE -> R.color.dash_text_secondary
+            JarvisVoiceState.State.LISTENING -> R.color.dash_neon_cyan
+            JarvisVoiceState.State.THINKING -> R.color.dash_neon_green
+            JarvisVoiceState.State.SPEAKING -> R.color.dash_neon_magenta
+        }
+        val label = when (state) {
+            JarvisVoiceState.State.IDLE -> "IDLE"
+            JarvisVoiceState.State.LISTENING -> "LISTENING…"
+            JarvisVoiceState.State.THINKING -> "THINKING…"
+            JarvisVoiceState.State.SPEAKING -> "SPEAKING…"
+        }
+        val color = resources.getColor(colorRes, theme)
+        binding.jarvisStatusLabel.text = label
+        binding.jarvisStatusLabel.setTextColor(color)
+        binding.jarvisOrbGlow.background?.mutate()?.setTint(color)
+
+        orbPulseAnimator?.cancel()
+        if (state == JarvisVoiceState.State.IDLE) {
+            binding.jarvisOrbGlow.scaleX = 1f
+            binding.jarvisOrbGlow.scaleY = 1f
+        } else {
+            val scaleX = android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_X, 1f, 1.25f, 1f)
+            val scaleY = android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_Y, 1f, 1.25f, 1f)
+            orbPulseAnimator = android.animation.ObjectAnimator.ofPropertyValuesHolder(binding.jarvisOrbGlow, scaleX, scaleY).apply {
+                duration = if (state == JarvisVoiceState.State.LISTENING) 900L else 1400L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                start()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        orbPulseAnimator?.cancel()
+        JarvisVoiceState.removeListener(orbStateListener)
+        if (voiceConversationMode) JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
         voiceController.release()
         super.onDestroy()
     }

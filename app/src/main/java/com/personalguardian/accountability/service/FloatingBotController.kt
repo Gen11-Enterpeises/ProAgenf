@@ -1,5 +1,8 @@
 package com.personalguardian.accountability.service
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -13,27 +16,38 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.personalguardian.accountability.R
 import com.personalguardian.accountability.security.SecureKeyStore
-import com.personalguardian.accountability.ui.MainActivity
+import com.personalguardian.accountability.ui.AiTutorActivity
 import com.personalguardian.accountability.ui.QuickMenuActivity
+import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.PermissionUtils
+import com.personalguardian.accountability.voice.JarvisVoiceState
 
 /**
  * A single small floating "chat head" style view: Guardian's always-on-home-screen
- * companion. It only ever shows a status icon (active / paused) — it never shows,
- * logs, or reacts to anything about what's on screen beneath it. Tap opens the
- * dashboard; the pause control lives in the dashboard itself, not hidden here.
+ * companion. It only ever shows a status icon (active / paused / listening /
+ * speaking) — it never shows, logs, or reacts to anything about what's on
+ * screen beneath it.
  *
- * Kept to a single small view with no animation loop running in the background,
- * so its memory/battery footprint is close to zero while idle.
+ * Tap launches a hands-free voice conversation directly (see AiTutorActivity's
+ * EXTRA_AUTO_LISTEN mode) — "press the floater and it listens, then speaks
+ * back." Long-press opens the quick menu (explain-screen, dashboard, etc.),
+ * which is where the dashboard and pause control now live since tap no longer
+ * goes there.
  */
 class FloatingBotController(private val context: Context) {
 
     private var windowManager: WindowManager? = null
-    private var botView: ImageView? = null
+    private var botRoot: FrameLayout? = null
+    private var botIcon: ImageView? = null
+    private var botGlow: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var pulseAnimator: ObjectAnimator? = null
+    private var currentlyPaused = false
+
+    private val voiceStateListener: (JarvisVoiceState.State) -> Unit = { state -> applyVoiceState(state) }
 
     fun show(secureKeyStore: SecureKeyStore) {
-        if (botView != null) {
+        if (botRoot != null) {
             refreshIcon(secureKeyStore)
             return
         }
@@ -62,37 +76,90 @@ class FloatingBotController(private val context: Context) {
         }
         layoutParams = params
 
+        currentlyPaused = secureKeyStore.monitoringPaused
+        val glow = View(context).apply {
+            background = context.getDrawable(R.drawable.bg_minibot_glow)?.mutate()
+        }
         val icon = ImageView(context).apply {
-            setImageResource(
-                if (secureKeyStore.monitoringPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot
-            )
+            setImageResource(if (currentlyPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot)
             setPadding(8, 8, 8, 8)
         }
-        botView = icon
+        val root = FrameLayout(context).apply {
+            addView(
+                glow,
+                FrameLayout.LayoutParams(64.dp, 64.dp).apply { gravity = Gravity.CENTER }
+            )
+            addView(
+                icon,
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { gravity = Gravity.CENTER }
+            )
+        }
+        botRoot = root
+        botIcon = icon
+        botGlow = glow
 
-        attachDragAndTapBehavior(icon, params)
+        attachDragAndTapBehavior(root, params)
+        JarvisVoiceState.addListener(voiceStateListener)
 
         try {
-            windowManager?.addView(icon, params)
+            windowManager?.addView(root, params)
         } catch (t: Throwable) {
             // Some OEM launchers/guest profiles restrict overlays even when the
             // permission is granted — fail silently rather than crash the service.
-            botView = null
+            JarvisVoiceState.removeListener(voiceStateListener)
+            botRoot = null
+            botIcon = null
+            botGlow = null
         }
     }
 
     fun refreshIcon(secureKeyStore: SecureKeyStore) {
-        botView?.setImageResource(
-            if (secureKeyStore.monitoringPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot
-        )
+        currentlyPaused = secureKeyStore.monitoringPaused
+        botIcon?.setImageResource(if (currentlyPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot)
     }
 
     fun hide() {
-        botView?.let {
+        botRoot?.let {
             try { windowManager?.removeView(it) } catch (t: Throwable) { /* already gone */ }
         }
-        botView = null
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        JarvisVoiceState.removeListener(voiceStateListener)
+        botRoot = null
+        botIcon = null
+        botGlow = null
         layoutParams = null
+    }
+
+    /** Recolors and pulses the glow behind the bubble to match the live voice
+     * conversation (if any) — idle most of the time, since a conversation is
+     * only running while a voice screen opened from this bubble is active. */
+    private fun applyVoiceState(state: JarvisVoiceState.State) {
+        val glow = botGlow ?: return
+        val colorRes = when (state) {
+            JarvisVoiceState.State.IDLE -> android.R.color.transparent
+            JarvisVoiceState.State.LISTENING -> R.color.dash_neon_cyan
+            JarvisVoiceState.State.THINKING -> R.color.dash_neon_green
+            JarvisVoiceState.State.SPEAKING -> R.color.dash_neon_magenta
+        }
+        pulseAnimator?.cancel()
+        if (state == JarvisVoiceState.State.IDLE) {
+            glow.background?.clearColorFilter()
+            glow.scaleX = 1f
+            glow.scaleY = 1f
+            glow.alpha = 1f
+        } else {
+            glow.background?.mutate()?.setTint(context.resources.getColor(colorRes, null))
+            val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.4f, 1f)
+            val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.4f, 1f)
+            val alpha = PropertyValuesHolder.ofFloat(View.ALPHA, 0.6f, 1f, 0.6f)
+            pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(glow, scaleX, scaleY, alpha).apply {
+                duration = if (state == JarvisVoiceState.State.LISTENING) 900L else 1400L
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -140,7 +207,7 @@ class FloatingBotController(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
-                    if (!moved && !longPressFired) openDashboard()
+                    if (!moved && !longPressFired) openVoiceConversation()
                     true
                 }
                 else -> false
@@ -148,18 +215,23 @@ class FloatingBotController(private val context: Context) {
         }
     }
 
-    private fun openDashboard() {
-        val intent = Intent(context, MainActivity::class.java).apply {
+    /** Tap: jump straight into a hands-free voice conversation. */
+    private fun openVoiceConversation() {
+        val intent = Intent(context, AiTutorActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Constants.EXTRA_AUTO_LISTEN, true)
         }
         context.startActivity(intent)
     }
 
-    /** Long-press: the "Ask Guardian" / "Explain what's on screen" quick menu. */
+    /** Long-press: the quick menu (explain-screen, open dashboard, etc.). */
     private fun openQuickMenu() {
         val intent = Intent(context, QuickMenuActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
     }
+
+    private val Int.dp: Int
+        get() = (this * context.resources.displayMetrics.density).toInt()
 }

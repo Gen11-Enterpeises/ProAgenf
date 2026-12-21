@@ -79,20 +79,41 @@ class VoiceController(private val context: Context) {
         recognizer = null
     }
 
-    /** Lazily initializes TTS on first use; subsequent calls queue normally. */
-    fun speak(text: String) {
+    /** Lazily initializes TTS on first use; subsequent calls queue normally.
+     * [onDone] fires once this utterance finishes playing (or immediately, on
+     * the calling thread's next main-looper pass, if TTS never became ready) —
+     * used to chain "speak, then start listening again" for a hands-free
+     * back-and-forth instead of a one-shot reply. */
+    fun speak(text: String, onDone: () -> Unit = {}) {
+        val utteranceId = "guardian_tts_${System.nanoTime()}"
         val existing = tts
         if (existing != null && ttsReady) {
-            existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guardian_tts")
+            setDoneListener(existing, utteranceId, onDone)
+            existing.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             return
         }
         tts = TextToSpeech(context) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) {
                 tts?.language = Locale.getDefault()
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guardian_tts")
+                tts?.let { setDoneListener(it, utteranceId, onDone) }
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            } else {
+                onDone()
             }
         }
+    }
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun setDoneListener(engine: TextToSpeech, utteranceId: String, onDone: () -> Unit) {
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { mainHandler.post(onDone) }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { mainHandler.post(onDone) }
+            override fun onError(utteranceId: String?, errorCode: Int) { mainHandler.post(onDone) }
+        })
     }
 
     fun stopSpeaking() {
