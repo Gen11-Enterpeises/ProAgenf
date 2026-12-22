@@ -16,10 +16,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.personalguardian.accountability.R
 import com.personalguardian.accountability.security.SecureKeyStore
-import com.personalguardian.accountability.ui.AiTutorActivity
 import com.personalguardian.accountability.ui.QuickMenuActivity
-import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.PermissionUtils
+import com.personalguardian.accountability.voice.JarvisHeadlessAssistant
 import com.personalguardian.accountability.voice.JarvisVoiceState
 
 /**
@@ -28,11 +27,12 @@ import com.personalguardian.accountability.voice.JarvisVoiceState
  * speaking) — it never shows, logs, or reacts to anything about what's on
  * screen beneath it.
  *
- * Tap launches a hands-free voice conversation directly (see AiTutorActivity's
- * EXTRA_AUTO_LISTEN mode) — "press the floater and it listens, then speaks
- * back." Long-press opens the quick menu (explain-screen, dashboard, etc.),
- * which is where the dashboard and pause control now live since tap no longer
- * goes there.
+ * Tap speaks and listens right where you are — it never opens a screen or
+ * switches you away from whatever app is in front (see
+ * [JarvisHeadlessAssistant], which runs the whole conversation from this
+ * overlay window). Long-press opens the quick menu (explain-screen, dashboard,
+ * etc.), which is where the dashboard and pause control now live since tap no
+ * longer goes there.
  */
 class FloatingBotController(private val context: Context) {
 
@@ -43,6 +43,7 @@ class FloatingBotController(private val context: Context) {
     private var layoutParams: WindowManager.LayoutParams? = null
     private var pulseAnimator: ObjectAnimator? = null
     private var currentlyPaused = false
+    private val jarvis by lazy { JarvisHeadlessAssistant(context.applicationContext) }
 
     private val voiceStateListener: (JarvisVoiceState.State) -> Unit = { state -> applyVoiceState(state) }
 
@@ -215,13 +216,10 @@ class FloatingBotController(private val context: Context) {
         }
     }
 
-    /** Tap: jump straight into a hands-free voice conversation. */
+    /** Tap: speak and listen right here, in place — no screen opens, nothing
+     * you're doing underneath gets paused or switched away from. */
     private fun openVoiceConversation() {
-        val intent = Intent(context, AiTutorActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(Constants.EXTRA_AUTO_LISTEN, true)
-        }
-        context.startActivity(intent)
+        jarvis.startConversation()
     }
 
     /** Long-press: the quick menu (explain-screen, open dashboard, etc.). */

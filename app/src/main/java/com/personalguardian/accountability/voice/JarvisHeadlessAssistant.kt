@@ -1,0 +1,525 @@
+package com.personalguardian.accountability.voice
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.telephony.SmsManager
+import androidx.core.content.ContextCompat
+import com.personalguardian.accountability.GuardianApplication
+import com.personalguardian.accountability.ai.AiChatClient
+import com.personalguardian.accountability.ai.AiMemoryStore
+import com.personalguardian.accountability.ai.ChatMessage
+import com.personalguardian.accountability.service.GuardianAccessibilityService
+import com.personalguardian.accountability.util.AppLookup
+import com.personalguardian.accountability.util.Constants
+import com.personalguardian.accountability.util.ContactsHelper
+import com.personalguardian.accountability.util.ScheduleContext
+import com.personalguardian.accountability.youtube.LectureLauncher
+import com.personalguardian.accountability.youtube.VideoRanker
+import com.personalguardian.accountability.youtube.YouTubeSearchClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Anything Guardian is about to DO on your behalf rather than just say —
+ * opening an app, placing a call, sending a message — waits here for an
+ * explicit yes/no before it actually happens. Mirrors the sealed class that
+ * used to live only in AiTutorActivity.
+ */
+private sealed class PendingAction {
+    data class OpenApp(val found: AppLookup.Found) : PendingAction()
+    data class Call(val displayName: String, val number: String) : PendingAction()
+    data class SendSms(val displayName: String, val number: String, val text: String) : PendingAction()
+    data class OpenWhatsApp(val displayName: String, val number: String, val text: String) : PendingAction()
+    data class OpenUrl(val label: String, val url: String) : PendingAction()
+}
+
+/**
+ * The actual "Jarvis" behind the floating companion: runs entirely headless,
+ * with no screen of its own — tapping the floater calls [startConversation]
+ * directly from the overlay window's touch handler, so whatever app you were
+ * in (Instagram, WhatsApp, anything) is never paused or switched away from.
+ * Only an action you explicitly confirm (open an app, place a call, etc.)
+ * ever causes something else to come to the foreground, and only because
+ * that's inherently what that action is.
+ *
+ * This duplicates AiTutorActivity's command routing rather than sharing it,
+ * because that screen's version is wired to its own chat-bubble views and
+ * ActivityResultLaunchers for runtime permissions, neither of which a
+ * headless assistant has. The two are kept behaviorally in sync by hand when
+ * one changes — see AiTutorActivity's matching routeTo* functions.
+ *
+ * One permission-flow difference from the typed-chat screen: if CALL_PHONE or
+ * SEND_SMS isn't granted yet, there is no Activity here to request it from, so
+ * this says so out loud and asks you to open Guardian once instead of
+ * launching a permission dialog over whatever app you're in.
+ */
+class JarvisHeadlessAssistant(private val context: Context) {
+
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val voiceController = VoiceController(context)
+    private val memoryStore by lazy { AiMemoryStore(context, GuardianApplication.from(context).secureKeyStore) }
+    private val messages = mutableListOf<ChatMessage>()
+
+    private var latestReportJson: String? = null
+    private var todaysEventsSummary: String? = null
+    private var contextLoaded = false
+
+    private var pendingAction: PendingAction? = null
+    private var conversationActive = false
+    private var consecutiveListenErrors = 0
+
+    private val stopPhrases = listOf(
+        "stop", "stop listening", "that's all", "thats all", "goodbye", "bye", "go to sleep", "quiet", "never mind that"
+    )
+
+    private fun isStopPhrase(lower: String): Boolean = stopPhrases.any { lower == it || lower == "$it." }
+
+    /** Called once per floater tap. Safe to call again while a conversation
+     * is already running (just re-prompts rather than stacking loops). */
+    fun startConversation() {
+        if (conversationActive) return
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            speakOnce("I need microphone permission first — open Guardian once and grant it, then tap me again.")
+            return
+        }
+        if (keyStore.openAiApiKey.isNullOrBlank()) {
+            speakOnce("Add an AI key in Settings first — OpenAI or a custom provider — and I can start chatting.")
+            return
+        }
+
+        conversationActive = true
+        consecutiveListenErrors = 0
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+
+        scope.launch {
+            if (!contextLoaded) loadContext()
+            if (!conversationActive) return@launch // stopped while loading
+            speak(pickGreeting()) { if (conversationActive) listen() }
+        }
+    }
+
+    fun stopConversation() {
+        if (!conversationActive) return
+        conversationActive = false
+        voiceController.stopListening()
+        voiceController.stopSpeaking()
+        JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+    }
+
+    /** One short TTS line with no conversation loop attached — used for the
+     * "can't start yet" messages above, where listening wouldn't make sense. */
+    private fun speakOnce(text: String) {
+        JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+        voiceController.speak(text) { JarvisVoiceState.update(JarvisVoiceState.State.IDLE) }
+    }
+
+    private suspend fun loadContext() {
+        withContext(Dispatchers.IO) {
+            val loaded = runCatching { memoryStore.syncFromDrive() }.getOrNull()
+            if (loaded != null) messages.addAll(loaded)
+            latestReportJson = runCatching { memoryStore.fetchLatestWeeklyReport() }.getOrNull()
+
+            val keyStore = GuardianApplication.from(context).secureKeyStore
+            if (keyStore.calendarEnabled && keyStore.isDriveSignedIn()) {
+                todaysEventsSummary = runCatching {
+                    val token = com.personalguardian.accountability.drive.DriveAuthManager(context)
+                        .getCalendarAccessToken() ?: return@runCatching null
+                    val events = com.personalguardian.accountability.calendar.CalendarClient(token).listTodayEvents()
+                    if (events.isEmpty()) "No events on your calendar today." else events.joinToString("; ") { it.title }
+                }.getOrNull()
+            }
+        }
+        contextLoaded = true
+    }
+
+    /** Varied on purpose — "it should be thinking of this itself", not reciting
+     * one fixed line every time. Picked locally (no network round-trip) so the
+     * floater starts listening immediately instead of waiting on an AI call
+     * just to say hello. */
+    private fun pickGreeting(): String {
+        val hour = java.time.LocalTime.now().hour
+        val timeOfDay = when {
+            hour < 12 -> "morning"
+            hour < 17 -> "afternoon"
+            else -> "evening"
+        }
+        val lines = listOf(
+            "What's up, Vaibhav? What do you need?",
+            "Good $timeOfDay, Vaibhav. What can I do for you?",
+            "I'm here — what's on your mind?",
+            "Go ahead, I'm listening.",
+            "Yes? What do you need?",
+            "At your service — what's the task?"
+        )
+        return lines.random()
+    }
+
+    private fun listen() {
+        if (!conversationActive) return
+        JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
+        voiceController.startListening(
+            onResult = { text ->
+                consecutiveListenErrors = 0
+                handle(text)
+            },
+            onError = {
+                if (!conversationActive) return@startListening
+                consecutiveListenErrors++
+                if (consecutiveListenErrors < 4) {
+                    JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ listen() }, 500)
+                } else {
+                    consecutiveListenErrors = 0
+                    reply("I'll stop listening for now — tap me again whenever you need me.", endsConversation = true)
+                }
+            }
+        )
+    }
+
+    /** The single sink every route function below ends at: speaks the text,
+     * then (unless the conversation just ended) resumes listening — the
+     * actual hands-free loop. */
+    private fun reply(text: String, endsConversation: Boolean = false) {
+        if (endsConversation) conversationActive = false
+        messages.add(ChatMessage("assistant", text))
+        JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+        voiceController.speak(text) {
+            if (conversationActive) listen() else JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+        }
+    }
+
+    private fun speak(text: String, onDone: () -> Unit) {
+        JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+        voiceController.speak(text) { onDone() }
+    }
+
+    // ---- Dispatch ------------------------------------------------------
+
+    private fun handle(rawText: String) {
+        val text = rawText.trim()
+        if (text.isBlank()) { if (conversationActive) listen(); return }
+        messages.add(ChatMessage("user", text))
+        val lower = text.lowercase()
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        val apiKey = keyStore.openAiApiKey
+        if (apiKey.isNullOrBlank()) { reply("I've lost my AI key — check Settings.", endsConversation = true); return }
+
+        if (pendingAction == null && isStopPhrase(lower)) {
+            reply("Okay, I'll stop listening. Tap me again whenever you need me.", endsConversation = true)
+            return
+        }
+
+        val pending = pendingAction
+        if (pending != null) {
+            val confirms = listOf("yes", "yeah", "yep", "sure", "confirm", "ok", "okay").any { lower.contains(it) }
+            val declines = listOf("no", "nope", "cancel", "never mind", "nevermind").any { lower.contains(it) }
+            when {
+                confirms -> executePendingAction(pending)
+                declines -> { pendingAction = null; reply("Okay, cancelled.") }
+                else -> reply("Just to confirm — ${describe(pending)}? (yes/no)")
+            }
+            return
+        }
+
+        when {
+            isGoodMorningRequest(lower) -> routeToGoodMorning()
+            lower.contains("chatgpt") -> routeToChatGpt(text)
+            isLectureRequest(lower) -> routeToLecture(text, keyStore.youtubeApiKey, apiKey)
+            isCallRequest(lower) -> routeToCall(text)
+            isMessageRequest(lower) -> routeToMessage(text, lower)
+            isWebLookupRequest(lower) -> routeToWebLookup(text)
+            isGenericOpenRequest(lower) -> routeToGenericOpen(text)
+            else -> routeToTutor(apiKey, keyStore)
+        }
+    }
+
+    private fun isLectureRequest(lower: String): Boolean {
+        val mentionsMedia = lower.contains("lecture") || lower.contains("video") || lower.contains("youtube")
+        val mentionsIntent = lower.contains("open") || lower.contains("find") || lower.contains("recommend") ||
+            lower.contains("watch") || lower.contains("play")
+        return mentionsMedia && mentionsIntent
+    }
+
+    private fun isGenericOpenRequest(lower: String): Boolean =
+        lower.startsWith("open ") || lower.startsWith("launch ")
+
+    private fun isCallRequest(lower: String): Boolean =
+        lower.startsWith("call ") || lower.startsWith("phone ") || lower.startsWith("dial ")
+
+    private fun isMessageRequest(lower: String): Boolean =
+        lower.startsWith("message ") || lower.startsWith("text ") || lower.startsWith("whatsapp ") ||
+            lower.startsWith("sms ")
+
+    private fun isWebLookupRequest(lower: String): Boolean =
+        lower.startsWith("search for ") || lower.startsWith("search ") ||
+            lower.startsWith("look up ") || lower.startsWith("google ")
+
+    private fun isGoodMorningRequest(lower: String): Boolean =
+        lower.contains("good morning") || lower == "morning"
+
+    private fun describe(action: PendingAction): String = when (action) {
+        is PendingAction.OpenApp -> "open ${action.found.label}"
+        is PendingAction.Call -> "call ${action.displayName}"
+        is PendingAction.SendSms -> "text ${action.displayName}: \u201C${action.text}\u201D"
+        is PendingAction.OpenWhatsApp -> "open WhatsApp to ${action.displayName} with that message typed in"
+        is PendingAction.OpenUrl -> "search for \u201C${action.label}\u201D"
+    }
+
+    // ---- Routes ---------------------------------------------------------
+
+    private fun routeToGenericOpen(text: String) {
+        val appName = text.replace(Regex("(?i)^open |^launch "), "").trim()
+        val found = AppLookup.find(context, appName)
+        if (found == null) {
+            reply("I couldn't find an app called \u201C$appName\u201D on your phone.")
+            return
+        }
+        pendingAction = PendingAction.OpenApp(found)
+        reply("Open ${found.label}? (yes/no)")
+    }
+
+    private fun routeToCall(text: String) {
+        val target = text.replace(Regex("(?i)^call |^phone |^dial "), "").trim()
+        if (target.isBlank()) { reply("Who should I call?"); return }
+        val rawDigits = target.filter { it.isDigit() || it == '+' }
+        val looksLikeNumber = rawDigits.length >= 6 &&
+            rawDigits.length.toDouble() / target.length.coerceAtLeast(1) > 0.6
+        if (looksLikeNumber) {
+            pendingAction = PendingAction.Call(target, rawDigits)
+            reply("Call $rawDigits? (yes/no)")
+            return
+        }
+        val found = ContactsHelper.findNumber(context, target)
+        when {
+            found != null -> {
+                pendingAction = PendingAction.Call(found.displayName, found.number)
+                reply("Call ${found.displayName}? (yes/no)")
+            }
+            !ContactsHelper.hasPermission(context) -> reply(
+                "I don't have Contacts permission, so I can't look up \u201C$target\u201D by name. " +
+                    "Tell me the phone number directly and I'll confirm before calling."
+            )
+            else -> reply("I couldn't find \u201C$target\u201D in your contacts — try the phone number instead?")
+        }
+    }
+
+    private fun routeToMessage(text: String, lower: String) {
+        val viaWhatsApp = lower.startsWith("whatsapp ")
+        val stripped = text.replace(Regex("(?i)^message |^text |^whatsapp |^sms "), "").trim()
+
+        val separatorMatch = Regex("^(.+?)\\s*[:,]\\s*(.+)$").find(stripped)
+        val (namePart, bodyPart) = if (separatorMatch != null) {
+            separatorMatch.groupValues[1] to separatorMatch.groupValues[2]
+        } else {
+            val firstSpace = stripped.indexOf(' ')
+            if (firstSpace < 0) { reply("Who should I message, and what should it say?"); return }
+            stripped.substring(0, firstSpace) to stripped.substring(firstSpace + 1)
+        }
+
+        val body = bodyPart.trim()
+        if (body.isBlank()) { reply("What should the message to $namePart say?"); return }
+
+        val found = ContactsHelper.findNumber(context, namePart)
+        if (found == null) {
+            if (!ContactsHelper.hasPermission(context)) {
+                reply(
+                    "I don't have Contacts permission, so I can't look up \u201C$namePart\u201D by name. " +
+                        "Give me the phone number directly and I'll confirm before sending."
+                )
+            } else {
+                reply("I couldn't find \u201C$namePart\u201D in your contacts.")
+            }
+            return
+        }
+
+        if (viaWhatsApp) {
+            pendingAction = PendingAction.OpenWhatsApp(found.displayName, found.number, body)
+            reply("Open WhatsApp to ${found.displayName} with \u201C$body\u201D typed in — you'll tap send yourself. (yes/no)")
+        } else {
+            pendingAction = PendingAction.SendSms(found.displayName, found.number, body)
+            reply("Text ${found.displayName}: \u201C$body\u201D? (yes/no)")
+        }
+    }
+
+    private fun routeToWebLookup(text: String) {
+        val query = text.replace(Regex("(?i)^search for |^search |^look up |^google "), "").trim()
+        if (query.isBlank()) { reply("What should I look up?"); return }
+        val url = "https://www.google.com/search?q=" + Uri.encode(query)
+        pendingAction = PendingAction.OpenUrl(query, url)
+        reply("Search for \u201C$query\u201D in a new browser tab? (yes/no)")
+    }
+
+    private fun routeToGoodMorning() {
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val plan = withContext(Dispatchers.IO) { ScheduleContext.summarizeFullDay(context) }
+            reply("Good morning! $plan")
+        }
+    }
+
+    private fun routeToChatGpt(text: String) {
+        val cleaned = text.replace(Regex("(?i)ask chatgpt|chatgpt"), "").trim().ifBlank { text }
+        GuardianAccessibilityService.pendingChatGptPrompt = cleaned
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(Constants.CHATGPT_PACKAGE)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+            reply("Opening ChatGPT with your question…")
+        } else {
+            GuardianAccessibilityService.pendingChatGptPrompt = null
+            reply("The ChatGPT app doesn't seem to be installed. Want me to answer it myself instead?")
+        }
+    }
+
+    private fun routeToLecture(query: String, youtubeApiKey: String?, openAiKey: String) {
+        if (youtubeApiKey.isNullOrBlank()) {
+            reply("Add a YouTube API key in Settings so I can search for lectures.")
+            return
+        }
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val pick = withContext(Dispatchers.IO) {
+                runCatching {
+                    val keyStore = GuardianApplication.from(context).secureKeyStore
+                    val candidates = YouTubeSearchClient(youtubeApiKey).searchEnglishBiased(query)
+                    VideoRanker(openAiKey, keyStore.aiBaseUrl, keyStore.aiModel).pickBest(query, candidates)
+                }.getOrNull()
+            }
+            if (pick == null) {
+                reply("Couldn't find a confident English-language match for that — try rephrasing?")
+            } else {
+                val confidenceNote = if (pick.languageConfident) "" else
+                    " — heads up, I can't be fully certain this is English until you watch it"
+                reply("Opening \u201C${pick.candidate.title}\u201D — ${pick.reasoning}$confidenceNote")
+                withContext(Dispatchers.IO) { LectureLauncher.openVideo(context, pick.candidate) }
+            }
+        }
+    }
+
+    private fun routeToTutor(apiKey: String, keyStore: com.personalguardian.accountability.security.SecureKeyStore) {
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val systemPrompt = buildSystemPrompt()
+            val replyText = withContext(Dispatchers.IO) {
+                runCatching {
+                    AiChatClient().send(
+                        apiKey, systemPrompt, messages.takeLast(20),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
+                }.getOrElse { "Sorry — I couldn't reach the AI service just now. Please try again in a moment." }
+            }
+            reply(replyText)
+            withContext(Dispatchers.IO) { memoryStore.save(messages) }
+        }
+    }
+
+    private fun buildSystemPrompt(): String = buildString {
+        append(
+            "You are Guardian's voice assistant, speaking out loud (hands-free), so keep replies " +
+                "short and conversational — a sentence or two, not a lecture, unless asked for detail. "
+        )
+        if (latestReportJson != null) {
+            append(
+                "When asked to assess performance/progress/habits, use this JSON summary of the " +
+                    "most recent weekly usage report as ground truth: $latestReportJson"
+            )
+        } else {
+            append("No usage report is available yet, so say so plainly if asked to assess performance.")
+        }
+        if (todaysEventsSummary != null) append(" Today's calendar: $todaysEventsSummary")
+    }
+
+    // ---- Executing a confirmed action -----------------------------------
+
+    private fun executePendingAction(action: PendingAction) {
+        when (action) {
+            is PendingAction.OpenApp -> { openApp(action.found); pendingAction = null }
+            is PendingAction.Call -> {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    placeCall(action)
+                } else {
+                    reply("I don't have Phone permission yet — open Guardian once to grant it, then try again.")
+                }
+                pendingAction = null
+            }
+            is PendingAction.SendSms -> {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    sendSms(action)
+                } else {
+                    reply("I don't have SMS permission yet — open Guardian once to grant it, then try again.")
+                }
+                pendingAction = null
+            }
+            is PendingAction.OpenWhatsApp -> { openWhatsApp(action); pendingAction = null }
+            is PendingAction.OpenUrl -> { openUrlInNewTab(action); pendingAction = null }
+        }
+    }
+
+    private fun openApp(found: AppLookup.Found) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(found.packageName)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            reply("Opening ${found.label}…")
+            context.startActivity(launchIntent)
+        } else {
+            reply("Couldn't launch ${found.label} — it may not have a regular app screen.")
+        }
+    }
+
+    private fun placeCall(action: PendingAction.Call) {
+        try {
+            val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${action.number}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            reply("Calling ${action.displayName}…")
+        } catch (t: Throwable) {
+            reply("Couldn't place that call — you can dial ${action.number} manually.")
+        }
+    }
+
+    private fun sendSms(action: PendingAction.SendSms) {
+        try {
+            @Suppress("DEPRECATION")
+            val smsManager = SmsManager.getDefault()
+            smsManager.sendTextMessage(action.number, null, action.text, null, null)
+            reply("Sent to ${action.displayName}.")
+        } catch (t: Throwable) {
+            reply("Couldn't send that text — your carrier or SIM setup may be blocking it.")
+        }
+    }
+
+    private fun openWhatsApp(action: PendingAction.OpenWhatsApp) {
+        val digitsOnly = action.number.filter { it.isDigit() || it == '+' }
+        val url = "https://wa.me/$digitsOnly?text=" + Uri.encode(action.text)
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            reply("Opened WhatsApp with your message to ${action.displayName} — tap send there to finish.")
+        } catch (t: Throwable) {
+            reply("Couldn't open WhatsApp — is it installed?")
+        }
+    }
+
+    private fun openUrlInNewTab(action: PendingAction.OpenUrl) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(action.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            reply("Opened a new tab for \u201C${action.label}\u201D.")
+        } catch (t: Throwable) {
+            reply("Couldn't open a browser for that search.")
+        }
+    }
+}
