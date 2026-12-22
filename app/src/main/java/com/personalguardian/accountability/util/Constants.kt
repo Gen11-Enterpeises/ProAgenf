@@ -94,8 +94,17 @@ object Constants {
         "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
         "org.mozilla.firefox", "com.opera.browser", "com.UCMobile.intl",
         "com.android.browser", "com.sec.android.app.sbrowser",
-        "com.openai.chatgpt" // its own conversation content stays unread too
+        "com.openai.chatgpt", // its own conversation content stays unread too
+        // GPay too — same hard line, and the same "explain/read what's on
+        // screen" command must refuse it rather than screenshot it, even when
+        // asked directly in the moment. See GPAY_PACKAGE's own comment below.
+        GPAY_PACKAGE
     )
+
+    /** GPay's package name, named once so every place that needs to special-case
+     * it (ALWAYS_ALLOWED_PACKAGES, NEVER_CLASSIFY_PACKAGES, the voice "read my
+     * screen" guard) stays in sync. */
+    const val GPAY_PACKAGE = "com.google.android.apps.nbu.paisa.user"
 
     // Packages that must never be blocked, whatever the user selects, so essential
     // phone functions (calls, emergency dialer, SMS) are always reachable.
@@ -115,7 +124,8 @@ object Constants {
         // being enabled at all — gating it on top of that would only add
         // friction to a check that's already happening on GPay's side, so
         // it's always left alone, in both monitor-all and pick-your-own mode.
-        "com.google.android.apps.nbu.paisa.user",
+        // It can never carry a lockout either (see GuardianRepository.lockApp).
+        GPAY_PACKAGE,
         // Home screens/launchers — gating "opening your home screen" makes no
         // sense, and would otherwise trip "monitor every app" mode constantly.
         "com.google.android.apps.nexuslauncher",

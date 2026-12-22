@@ -7,8 +7,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [MonitoredApp::class, Session::class, UsageLog::class, StudyTarget::class],
-    version = 2,
+    entities = [MonitoredApp::class, Session::class, UsageLog::class, StudyTarget::class, AppLockout::class],
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -17,6 +17,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun usageLogDao(): UsageLogDao
     abstract fun studyTargetDao(): StudyTargetDao
+    abstract fun appLockoutDao(): AppLockoutDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null

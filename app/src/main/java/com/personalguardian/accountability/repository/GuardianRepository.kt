@@ -18,6 +18,7 @@ class GuardianRepository(
     private val sessionDao = db.sessionDao()
     private val usageLogDao = db.usageLogDao()
     private val studyTargetDao = db.studyTargetDao()
+    private val appLockoutDao = db.appLockoutDao()
 
     // ---- Monitored apps -----------------------------------------------------
 
@@ -119,6 +120,30 @@ class GuardianRepository(
 
     suspend fun pruneOldSessions() {
         sessionDao.pruneExpiredBefore(System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000)
+        appLockoutDao.pruneExpiredBefore(System.currentTimeMillis() - 24L * 60 * 60 * 1000)
+    }
+
+    // ---- Lockouts -------------------------------------------------------
+
+    /** Refuses to lock anything Guardian always lets through regardless of
+     * monitoring settings — GPay, the dialer/phone stack, Settings, SystemUI,
+     * and Guardian itself. Returns false (and locks nothing) for those. */
+    suspend fun lockApp(packageName: String, forMillis: Long): Boolean {
+        if (packageName in Constants.ALWAYS_ALLOWED_PACKAGES) return false
+        appLockoutDao.upsert(AppLockout(packageName, System.currentTimeMillis() + forMillis))
+        return true
+    }
+
+    suspend fun unlockApp(packageName: String) {
+        appLockoutDao.clear(packageName)
+    }
+
+    /** 0 if the app isn't currently locked out (never asked, or the lockout
+     * has already expired). */
+    suspend fun lockoutRemainingMillis(packageName: String): Long {
+        val row = appLockoutDao.get(packageName) ?: return 0L
+        val remaining = row.lockedUntilMillis - System.currentTimeMillis()
+        return if (remaining > 0) remaining else 0L
     }
 
     /**

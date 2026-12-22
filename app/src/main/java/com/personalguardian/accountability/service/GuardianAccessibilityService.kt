@@ -50,6 +50,8 @@ class GuardianAccessibilityService : AccessibilityService() {
 
     private var lastHandledPackage: String? = null
     private var lastHandledAt: Long = 0
+    private var lastLockoutSpokenPackage: String? = null
+    private var lastLockoutSpokenAt: Long = 0
 
     private data class Tracker(
         var currentCategory: ContentCategory = ContentCategory.UNKNOWN,
@@ -95,6 +97,23 @@ class GuardianAccessibilityService : AccessibilityService() {
         scope.launch {
             try {
                 val app = GuardianApplication.from(applicationContext)
+
+                // A voice-requested lockout ("block Instagram for an hour") is a
+                // harder line than ordinary monitoring: it fires even if monitoring
+                // itself is paused, and skips the gate entirely rather than letting
+                // a check-in override it — that's the whole point of asking for one.
+                // ALWAYS_ALLOWED_PACKAGES (GPay included) can never carry a lockout
+                // row in the first place (see GuardianRepository.lockApp), but this
+                // check is skipped for them too, for clarity and one less DB hit.
+                if (packageName !in Constants.ALWAYS_ALLOWED_PACKAGES) {
+                    val lockRemaining = app.repository.lockoutRemainingMillis(packageName)
+                    if (lockRemaining > 0) {
+                        performGlobalAction(GLOBAL_ACTION_HOME)
+                        maybeSpeakLockoutReminder(packageName, lockRemaining, app)
+                        return@launch
+                    }
+                }
+
                 if (app.secureKeyStore.monitoringPaused) return@launch // user has frozen Guardian
                 if (!app.repository.isMonitored(packageName)) return@launch
 
@@ -106,6 +125,21 @@ class GuardianAccessibilityService : AccessibilityService() {
                 Log.e(TAG, "Failed handling foreground change for $packageName", t)
             }
         }
+    }
+
+    /** Throttled so reopening the same locked app repeatedly in a burst (the
+     * launcher briefly showing, then the app, then Guardian kicking you back to
+     * the launcher, which itself fires another window-state event…) speaks the
+     * reminder once every 15s per package rather than talking over itself. */
+    private fun maybeSpeakLockoutReminder(packageName: String, remainingMillis: Long, app: GuardianApplication) {
+        val now = System.currentTimeMillis()
+        if (packageName == lastLockoutSpokenPackage && now - lastLockoutSpokenAt < 15_000) return
+        lastLockoutSpokenPackage = packageName
+        lastLockoutSpokenAt = now
+        if (!app.secureKeyStore.voiceReplyEnabled) return
+        val minutesLeft = ((remainingMillis + 59_999) / 60_000).toInt().coerceAtLeast(1)
+        val unit = if (minutesLeft == 1) "minute" else "minutes"
+        app.voiceController.speak("Still blocked — $minutesLeft $unit left.")
     }
 
     private fun handleScroll(packageName: String) {
@@ -336,6 +370,22 @@ class GuardianAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var instanceRef: java.lang.ref.WeakReference<GuardianAccessibilityService>? = null
+
+        /** The package currently in the foreground, per the last window-state
+         * event this service saw — null if the service isn't alive. Used by
+         * [JarvisHeadlessAssistant][com.personalguardian.accountability.voice.JarvisHeadlessAssistant]
+         * to resolve "block/close/exit this" to a concrete app without needing
+         * its own, separate foreground-tracking logic. */
+        val currentForegroundPackage: String?
+            get() = instanceRef?.get()?.lastHandledPackage
+
+        /** Leaves whatever app is currently in front, right now, no questions
+         * asked — the voice "close/exit this app" command. Same mechanism as
+         * [redirectToStudy] and the lockout enforcement above (GLOBAL_ACTION_HOME),
+         * just without the follow-up redirect to the tutor screen. */
+        fun exitCurrentApp() {
+            instanceRef?.get()?.performGlobalAction(GLOBAL_ACTION_HOME)
+        }
 
         /**
          * Called when a scroll-nudge-granted 5-minute session expires (see

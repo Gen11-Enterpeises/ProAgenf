@@ -11,7 +11,9 @@ import com.personalguardian.accountability.GuardianApplication
 import com.personalguardian.accountability.ai.AiChatClient
 import com.personalguardian.accountability.ai.AiMemoryStore
 import com.personalguardian.accountability.ai.ChatMessage
+import com.personalguardian.accountability.service.AutoCloseScheduler
 import com.personalguardian.accountability.service.GuardianAccessibilityService
+import com.personalguardian.accountability.ui.ScreenCaptureActivity
 import com.personalguardian.accountability.util.AppLookup
 import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.ContactsHelper
@@ -232,6 +234,10 @@ class JarvisHeadlessAssistant(private val context: Context) {
         }
 
         when {
+            isBlockRequest(lower) -> routeToBlockApp(text, lower)
+            isTimedExitRequest(lower) -> routeToTimedExit(text, lower)
+            isCloseRequest(lower) -> routeToCloseApp(text, lower)
+            isReadScreenRequest(lower) -> routeToReadScreen()
             isGoodMorningRequest(lower) -> routeToGoodMorning()
             lower.contains("chatgpt") -> routeToChatGpt(text)
             isLectureRequest(lower) -> routeToLecture(text, keyStore.youtubeApiKey, apiKey)
@@ -266,6 +272,30 @@ class JarvisHeadlessAssistant(private val context: Context) {
 
     private fun isGoodMorningRequest(lower: String): Boolean =
         lower.contains("good morning") || lower == "morning"
+
+    /** "block instagram for an hour", "block me from opening this for 30 minutes" —
+     * a real lockout, checked before the "close/exit now" check below since both
+     * can contain "exit"/"close"-shaped words ("block me from opening it again"). */
+    private fun isBlockRequest(lower: String): Boolean =
+        (lower.startsWith("block ") || lower.contains("don't let me open") || lower.contains("dont let me open")) &&
+            parseDurationMillis(lower) != null
+
+    /** "exit instagram after 5 minutes", "close this in ten minutes" — a timed,
+     * one-off exit, distinct from an ongoing lockout: it fires once and doesn't
+     * stop you reopening the app right after. */
+    private fun isTimedExitRequest(lower: String): Boolean =
+        (lower.startsWith("exit ") || lower.startsWith("close ")) &&
+            (lower.contains(" after ") || lower.contains(" in ")) &&
+            parseDurationMillis(lower) != null
+
+    /** "close instagram", "exit this" — immediate, no timer, no lockout. */
+    private fun isCloseRequest(lower: String): Boolean =
+        lower.startsWith("close ") || lower.startsWith("exit ") || lower == "close" || lower == "exit"
+
+    private fun isReadScreenRequest(lower: String): Boolean =
+        (lower.contains("read") && (lower.contains("screen") || lower.contains("this app"))) ||
+            lower.contains("what's on my screen") || lower.contains("whats on my screen") ||
+            lower.contains("explain this screen") || lower.contains("explain what's on screen")
 
     private fun describe(action: PendingAction): String = when (action) {
         is PendingAction.OpenApp -> "open ${action.found.label}"
@@ -437,6 +467,161 @@ class JarvisHeadlessAssistant(private val context: Context) {
             append("No usage report is available yet, so say so plainly if asked to assess performance.")
         }
         if (todaysEventsSummary != null) append(" Today's calendar: $todaysEventsSummary")
+    }
+
+    // ---- Blocking, timed exits, closing, reading the screen -------------
+
+    /** Best-effort natural-language duration parser: "an hour", "half an hour",
+     * "a minute", "30 minutes", "2 hours", "10 mins". Null if nothing recognizable
+     * is found — callers treat that as "this wasn't actually this kind of request." */
+    private fun parseDurationMillis(lower: String): Long? {
+        if (lower.contains("half an hour") || lower.contains("half hour")) return 30 * 60_000L
+        // "an hour", "another hour", "one hour", "a hour" (STT typo-tolerant) —
+        // every natural phrasing for a single hour, checked before the digit
+        // fallback below, which wouldn't catch any of these.
+        if (Regex("\\b(an|another|one|a)\\s+hour\\b").containsMatchIn(lower)) return 60 * 60_000L
+        if (Regex("\\b(a|one)\\s+minute\\b").containsMatchIn(lower)) return 60_000L
+
+        var totalMillis = 0L
+        var matchedAnything = false
+        Regex("(\\d+)\\s*(hour|hr)s?").findAll(lower).forEach {
+            totalMillis += it.groupValues[1].toLong() * 60 * 60_000L
+            matchedAnything = true
+        }
+        Regex("(\\d+)\\s*(minute|min)s?").findAll(lower).forEach {
+            totalMillis += it.groupValues[1].toLong() * 60_000L
+            matchedAnything = true
+        }
+        return if (matchedAnything) totalMillis else null
+    }
+
+    private fun describeDuration(millis: Long): String {
+        val totalMinutes = (millis / 60_000L).coerceAtLeast(1)
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        return buildString {
+            if (hours > 0) append(if (hours == 1L) "1 hour" else "$hours hours")
+            if (hours > 0 && minutes > 0) append(" ")
+            if (minutes > 0 || hours == 0L) append(if (minutes == 1L) "1 minute" else "$minutes minutes")
+        }
+    }
+
+    /** Resolves "instagram" to a real package, or "this"/"it"/no name at all to
+     * whatever app is currently in the foreground — the natural reading of
+     * "block me from opening this for an hour" while you're sitting in it. */
+    private fun resolveTarget(strippedText: String): AppLookup.Found? {
+        val cleaned = strippedText
+            .replace(Regex("(?i)\\bme from opening\\b"), "")
+            .replace(Regex("(?i)\\bdon'?t let me open\\b"), "")
+            .replace(Regex("(?i)\\b(this app|this|it|the app|again|myself)\\b"), "")
+            .trim()
+
+        if (cleaned.isBlank()) {
+            val fgPackage = GuardianAccessibilityService.currentForegroundPackage ?: return null
+            val label = runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(fgPackage, 0)).toString()
+            }.getOrDefault(fgPackage)
+            return AppLookup.Found(fgPackage, label)
+        }
+        return AppLookup.find(context, cleaned)
+    }
+
+    private fun routeToBlockApp(text: String, lower: String) {
+        val durationMillis = parseDurationMillis(lower)
+        if (durationMillis == null) { reply("For how long should I block it?"); return }
+
+        val afterTrigger = text.replace(Regex("(?i)^block "), "")
+        val withoutDuration = afterTrigger
+            .replace(Regex("(?i)\\bfor\\s+.*$"), "")
+            .trim()
+        val target = resolveTarget(withoutDuration)
+
+        if (target == null) {
+            reply("Which app should I block — and is it open right now?")
+            return
+        }
+        if (target.packageName in Constants.ALWAYS_ALLOWED_PACKAGES) {
+            reply(
+                if (target.packageName == Constants.GPAY_PACKAGE) {
+                    "I'll never block GPay — that one's off-limits, by design."
+                } else {
+                    "I can't block ${target.label} — it's a core system app Guardian always leaves alone."
+                }
+            )
+            return
+        }
+
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                GuardianApplication.from(context).repository.lockApp(target.packageName, durationMillis)
+            }
+            reply("${target.label} is blocked for ${describeDuration(durationMillis)}.")
+            if (target.packageName == GuardianAccessibilityService.currentForegroundPackage) {
+                GuardianAccessibilityService.exitCurrentApp()
+            }
+        }
+    }
+
+    private fun routeToTimedExit(text: String, lower: String) {
+        val durationMillis = parseDurationMillis(lower) ?: run {
+            reply("After how long should I pull you out?"); return
+        }
+        val afterTrigger = text.replace(Regex("(?i)^(exit|close) "), "")
+        val withoutDuration = afterTrigger
+            .replace(Regex("(?i)\\b(after|in)\\s+.*$"), "")
+            .trim()
+        val target = resolveTarget(withoutDuration)
+
+        if (target == null) {
+            reply("Which app, and is it open right now?")
+            return
+        }
+        AutoCloseScheduler.schedule(context, System.currentTimeMillis() + durationMillis, target.packageName, null)
+        reply("Got it — I'll pull you out of ${target.label} in ${describeDuration(durationMillis)}.")
+    }
+
+    private fun routeToCloseApp(text: String, lower: String) {
+        val afterTrigger = text.replace(Regex("(?i)^(close|exit)\\s*"), "").trim()
+        val foreground = GuardianAccessibilityService.currentForegroundPackage
+        if (foreground == null) {
+            reply("I can't tell what's open right now.")
+            return
+        }
+        if (afterTrigger.isNotBlank()) {
+            val target = AppLookup.find(context, afterTrigger)
+            if (target != null && target.packageName != foreground) {
+                reply("${target.label} isn't the app you're in right now — I can only exit what's open in front of you.")
+                return
+            }
+        }
+        GuardianAccessibilityService.exitCurrentApp()
+        reply("Done.")
+    }
+
+    /** Launches the existing, user-consented "explain what's on screen" flow
+     * (Android's own MediaProjection permission dialog, not a silent capture —
+     * see ScreenCaptureActivity) for whatever app is currently in front. Refuses
+     * for GPay and the same messaging/email/browser apps Guardian never reads
+     * regardless of how the request is phrased — asking for it "only if I say
+     * so" doesn't change what the capability is once it exists for an app like
+     * that; see this file's class doc and the earlier conversation holding this
+     * line for background/content-reading requests generally. */
+    private fun routeToReadScreen() {
+        val foreground = GuardianAccessibilityService.currentForegroundPackage
+        if (foreground != null && (foreground in Constants.NEVER_CLASSIFY_PACKAGES)) {
+            reply(
+                if (foreground == Constants.GPAY_PACKAGE) {
+                    "I won't read GPay's screen — that one's always off-limits."
+                } else {
+                    "I don't read messages, email or browser content, even on request — that line doesn't move."
+                }
+            )
+            return
+        }
+        reply("One second — Android will ask you to confirm the screen capture.")
+        val intent = Intent(context, ScreenCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
     }
 
     // ---- Executing a confirmed action -----------------------------------
