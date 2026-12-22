@@ -81,6 +81,11 @@ class SettingsActivity : AppCompatActivity() {
             com.personalguardian.accountability.service.GuardianForegroundService.refreshFloatingBot(this)
         }
 
+        binding.monitorAllAppsSwitch.isChecked = keyStore.monitorAllApps
+        binding.monitorAllAppsSwitch.setOnCheckedChangeListener { _, checked ->
+            keyStore.monitorAllApps = checked
+        }
+
         binding.youtubeKeyInput.setText("")
         binding.youtubeKeyStatus.text = if (keyStore.hasYoutubeKey()) "Key saved securely on this device" else ""
         binding.saveYoutubeKeyButton.setOnClickListener {

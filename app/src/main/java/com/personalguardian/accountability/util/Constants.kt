@@ -15,6 +15,7 @@ object Constants {
     const val KEY_ONBOARDING_DONE = "onboarding_done"
     const val KEY_MONITORING_PAUSED = "monitoring_paused"
     const val KEY_FLOATING_BOT_ENABLED = "floating_bot_enabled"
+    const val KEY_MONITOR_ALL_APPS = "monitor_all_apps"
     const val KEY_DRIVE_SYNC_ENABLED = "drive_sync_enabled"
     const val KEY_DRIVE_ACCOUNT_EMAIL = "drive_account_email"
     const val KEY_DRIVE_REPORTS_FOLDER_ID = "drive_reports_folder_id"
@@ -109,6 +110,18 @@ object Constants {
         "com.personalguardian.accountability",
         "com.personalguardian.accountability.debug",
         "com.android.settings",
-        "com.android.systemui"
+        "com.android.systemui",
+        // GPay runs its own security check against any accessibility service
+        // being enabled at all — gating it on top of that would only add
+        // friction to a check that's already happening on GPay's side, so
+        // it's always left alone, in both monitor-all and pick-your-own mode.
+        "com.google.android.apps.nbu.paisa.user",
+        // Home screens/launchers — gating "opening your home screen" makes no
+        // sense, and would otherwise trip "monitor every app" mode constantly.
+        "com.google.android.apps.nexuslauncher",
+        "com.android.launcher3",
+        "com.sec.android.app.launcher",
+        "com.miui.home",
+        "com.oneplus.launcher"
     )
 }

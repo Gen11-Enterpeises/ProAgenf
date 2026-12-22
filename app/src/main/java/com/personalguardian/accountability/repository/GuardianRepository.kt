@@ -48,6 +48,11 @@ class GuardianRepository(
 
     suspend fun isMonitored(packageName: String): Boolean {
         if (packageName in Constants.ALWAYS_ALLOWED_PACKAGES) return false
+        // Default mode: every app counts except the always-allowed list above
+        // (GPay, launchers, dialer, Guardian itself) — no hand-picking needed.
+        // Switching this off in Settings falls back to the per-app list the
+        // user builds in AppSelectionActivity, same as before.
+        if (keyStore.monitorAllApps) return true
         val app = monitoredAppDao.getByPackage(packageName) ?: return false
         return app.isEnabled
     }

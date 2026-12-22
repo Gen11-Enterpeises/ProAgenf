@@ -68,6 +68,14 @@ class SecureKeyStore(context: Context) {
         get() = prefs.getBoolean(Constants.KEY_FLOATING_BOT_ENABLED, true)
         set(value) = prefs.edit().putBoolean(Constants.KEY_FLOATING_BOT_ENABLED, value).apply()
 
+    /** On by default: every app counts for the distraction check-in, so there's
+     * nothing to hand-pick. Constants.ALWAYS_ALLOWED_PACKAGES (GPay, launchers,
+     * dialer, Guardian itself, etc.) are still always exempt either way. Turn
+     * this off to fall back to the per-app list from AppSelectionActivity. */
+    var monitorAllApps: Boolean
+        get() = prefs.getBoolean(Constants.KEY_MONITOR_ALL_APPS, true)
+        set(value) = prefs.edit().putBoolean(Constants.KEY_MONITOR_ALL_APPS, value).apply()
+
     var driveSyncEnabled: Boolean
         get() = prefs.getBoolean(Constants.KEY_DRIVE_SYNC_ENABLED, false)
         set(value) = prefs.edit().putBoolean(Constants.KEY_DRIVE_SYNC_ENABLED, value).apply()
