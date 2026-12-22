@@ -85,6 +85,13 @@ object Constants {
     // on-screen text at all, the toggle doesn't exist in the UI, and no setting
     // can turn it on, because that text could be a private message or a password
     // field rather than a video title.
+    /** GPay's package name, named once so every place that needs to special-case
+     * it (ALWAYS_ALLOWED_PACKAGES, NEVER_CLASSIFY_PACKAGES, the voice "read my
+     * screen" guard) stays in sync. Declared above every set that references it —
+     * Kotlin requires a property to be defined before use within the same
+     * object's initializers, const or not. */
+    const val GPAY_PACKAGE = "com.google.android.apps.nbu.paisa.user"
+
     val NEVER_CLASSIFY_PACKAGES = setOf(
         "com.whatsapp", "com.whatsapp.w4b",
         "com.facebook.orca", "com.facebook.mlite",
@@ -97,14 +104,9 @@ object Constants {
         "com.openai.chatgpt", // its own conversation content stays unread too
         // GPay too — same hard line, and the same "explain/read what's on
         // screen" command must refuse it rather than screenshot it, even when
-        // asked directly in the moment. See GPAY_PACKAGE's own comment below.
+        // asked directly in the moment.
         GPAY_PACKAGE
     )
-
-    /** GPay's package name, named once so every place that needs to special-case
-     * it (ALWAYS_ALLOWED_PACKAGES, NEVER_CLASSIFY_PACKAGES, the voice "read my
-     * screen" guard) stays in sync. */
-    const val GPAY_PACKAGE = "com.google.android.apps.nbu.paisa.user"
 
     // Packages that must never be blocked, whatever the user selects, so essential
     // phone functions (calls, emergency dialer, SMS) are always reachable.
