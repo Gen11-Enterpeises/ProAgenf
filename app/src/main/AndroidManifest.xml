@@ -89,7 +89,10 @@
             android:theme="@style/Theme.Guardian.Dashboard" />
         <activity android:name=".ui.AppSelectionActivity" android:exported="false" />
         <activity android:name=".ui.StudyTargetActivity" android:exported="false" />
-        <activity android:name=".ui.SettingsActivity" android:exported="false" />
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Guardian.Dashboard" />
         <activity android:name=".ui.ReportsActivity" android:exported="false" />
         <activity android:name=".ui.AiTutorActivity" android:exported="false" />
         <activity android:name=".ui.AlarmsActivity" android:exported="false" />

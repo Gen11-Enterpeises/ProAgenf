@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/guardian_background">
+    android:background="@color/dash_background">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +16,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/settings"
-            android:textColor="@color/guardian_text_primary"
+            android:textColor="@color/dash_text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -24,29 +25,28 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="@string/session_length_label"
-            android:textColor="@color/guardian_text_secondary" />
+            android:textColor="@color/dash_text_secondary" />
 
         <EditText
             android:id="@+id/sessionMinutesInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="number"
             android:hint="1–5 minutes" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+        <View style="@style/DashSettingsDivider" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/aiEnableSwitch"
+            style="@style/DashSettingsSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/ai_enable_label" />
 
         <EditText
             android:id="@+id/aiKeyInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -59,14 +59,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Save key"/>
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan"
+            android:text="Save key" />
 
         <TextView
             android:id="@+id/aiKeyStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="@color/guardian_primary"
+            android:textColor="@color/dash_neon_green"
             android:textSize="12sp" />
 
         <TextView
@@ -74,11 +76,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/ai_provider_label"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
         <EditText
             android:id="@+id/aiBaseUrlInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -87,6 +90,7 @@
 
         <EditText
             android:id="@+id/aiModelInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -98,17 +102,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/ai_disclaimer"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+        <View style="@style/DashSettingsDivider" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/floatingBotSwitch"
+            style="@style/DashSettingsSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Show the floating companion on your home screen" />
@@ -117,21 +118,34 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="A small tappable icon showing active/frozen status. It never reads or reacts to anything on screen itself — tap it to open the dashboard."
-            android:textColor="@color/guardian_text_secondary"
+            android:text="Tap it for a hands-free voice conversation. Long-press for the quick menu. It never reads or reacts to anything on screen itself."
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
-        <View
+        <View style="@style/DashSettingsDivider" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/monitorAllAppsSwitch"
+            style="@style/DashSettingsSwitch"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+            android:layout_height="wrap_content"
+            android:text="Monitor every app (no picking apps yourself)" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="On by default. Every app on your phone counts, except GPay — which is always left alone, untouched and ungated, since it has its own security checks. Turn this off if you'd rather hand-pick which apps get the check-in screen below instead."
+            android:textColor="@color/dash_text_secondary"
+            android:textSize="12sp" />
+
+        <View style="@style/DashSettingsDivider" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Lectures &amp; study sessions"
-            android:textColor="@color/guardian_text_primary"
+            android:textColor="@color/dash_text_primary"
             android:textStyle="bold" />
 
         <TextView
@@ -139,11 +153,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:text="YouTube API key (for &quot;find me a lecture&quot;)"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
         <EditText
             android:id="@+id/youtubeKeyInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -156,6 +171,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan"
             android:text="Save key" />
 
         <TextView
@@ -163,7 +180,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="@color/guardian_primary"
+            android:textColor="@color/dash_neon_green"
             android:textSize="12sp" />
 
         <TextView
@@ -171,11 +188,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="Study session length (minutes, up to 180)"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
         <EditText
             android:id="@+id/studySessionMinutesInput"
+            style="@style/DashSettingsInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:inputType="number"
@@ -186,17 +204,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="A video opened through &quot;find me a lecture&quot; gets this much time, separately from the 5-minute entertainment cap — it's still a bounded, logged session, just a longer one for deliberately chosen study content."
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+        <View style="@style/DashSettingsDivider" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/calendarEnableSwitch"
+            style="@style/DashSettingsSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Let the AI tutor see today's Google Calendar" />
@@ -206,20 +221,16 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Off by default. Turning this on adds a Calendar scope the next time you connect Google Drive below — Guardian can read and add events it creates, nothing else about your calendar."
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+        <View style="@style/DashSettingsDivider" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Google Drive reports"
-            android:textColor="@color/guardian_text_primary"
+            android:textColor="@color/dash_text_primary"
             android:textStyle="bold" />
 
         <TextView
@@ -227,7 +238,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="13sp"
             tools:text="Not connected" />
 
@@ -236,6 +247,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:background="@drawable/bg_dash_pill_cyan"
+            android:textColor="@color/dash_neon_cyan"
             android:text="Connect Google Drive" />
 
         <TextView
@@ -243,20 +256,16 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Weekly and monthly usage reports upload automatically to a &quot;Personal Accountability Guardian&quot; folder in your own Drive — only files this app creates, nothing else in your Drive is touched. Local raw logs are deleted once a report upload is confirmed."
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="20dp"
-            android:background="#E0E0E0" />
+        <View style="@style/DashSettingsDivider" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/revoke_permissions_hint"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -264,6 +273,7 @@
             style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/dash_text_secondary"
             android:text="Open app settings" />
 
         <TextView
@@ -271,7 +281,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="@string/honesty_note"
-            android:textColor="@color/guardian_text_secondary"
+            android:textColor="@color/dash_text_secondary"
             android:textSize="12sp"
             android:textStyle="italic" />
 

@@ -19,12 +19,40 @@
         <item name="android:windowNoTitle">true</item>
     </style>
 
-    <!-- The dark, "futuristic" dashboard look for the main screen. -->
+    <!-- The dark, "futuristic" dashboard look for the main screen, and now
+         Settings too — deliberately NOT DayNight: it stays dark regardless of
+         the system theme, so its explicit dark colors/backgrounds below are
+         never fought by a light-mode default. -->
     <style name="Theme.Guardian.Dashboard" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/dash_neon_cyan</item>
         <item name="colorAccent">@color/dash_neon_cyan</item>
         <item name="android:windowBackground">@color/dash_background</item>
         <item name="android:statusBarColor">@color/dash_background</item>
         <item name="android:navigationBarColor">@color/dash_background</item>
+    </style>
+
+    <!-- An EditText styled for the dark dashboard/Settings screens: explicit
+         light text and a dimmer-but-still-readable hint on a dark card
+         background. Settings previously left its EditTexts unstyled, so they
+         inherited the app's DayNight base theme's own color choices — on a
+         phone already in system dark mode, that could mean light text,
+         undistinguishable from the (also light-leaning) hardcoded background,
+         which is the "can't see what to fill" problem. -->
+    <style name="DashSettingsInput" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_dash_input</item>
+        <item name="android:textColor">@color/dash_text_primary</item>
+        <item name="android:textColorHint">@color/dash_text_secondary</item>
+        <item name="android:padding">14dp</item>
+    </style>
+
+    <style name="DashSettingsSwitch" parent="Widget.MaterialComponents.CompoundButton.Switch">
+        <item name="android:textColor">@color/dash_text_primary</item>
+    </style>
+
+    <style name="DashSettingsDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginVertical">20dp</item>
+        <item name="android:background">@color/dash_card_border</item>
     </style>
 </resources>
