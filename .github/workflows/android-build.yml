@@ -72,15 +72,15 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Print debug signing fingerprint (for Google sign-in setup)
-        run: |
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1|SHA256" | sed 's/^/FINGERPRINT: /'
-
       - name: Run lint + unit tests
         run: ./gradlew lint testDebugUnitTest --stacktrace
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Print debug signing fingerprint (for Google sign-in setup)
+        run: |
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1|SHA256" | sed 's/^/FINGERPRINT: /'
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
