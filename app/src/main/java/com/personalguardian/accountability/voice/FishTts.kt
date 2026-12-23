@@ -14,7 +14,7 @@ object FishTts {
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
             // Without this header the request runs on a paid model.
-            setRequestProperty("model", "s2.1-pro-free")
+            setRequestProperty("model", "s3-pro-free")
             doOutput = true
             connectTimeout = 8_000
             readTimeout = 20_000
