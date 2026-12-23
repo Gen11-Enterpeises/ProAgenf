@@ -144,6 +144,12 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** The AI fields save when they lose focus, so leaving the screen counts too. */
+    override fun onPause() {
+        currentFocus?.clearFocus()
+        super.onPause()
+    }
+
     private fun setUpVoiceAndStudyBlock() {
         val keyStore = GuardianApplication.from(this).secureKeyStore
 

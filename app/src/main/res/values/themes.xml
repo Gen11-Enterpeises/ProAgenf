@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.Guardian" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.Guardian" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorOnPrimary">@color/dash_background</item>
+        <item name="colorSurface">@color/dash_card</item>
+        <item name="android:colorBackground">@color/dash_background</item>
+        <item name="android:navigationBarColor">@color/dash_background</item>
         <item name="colorPrimary">@color/guardian_primary</item>
         <item name="colorPrimaryDark">@color/guardian_primary_dark</item>
         <item name="colorAccent">@color/guardian_accent</item>
@@ -9,7 +13,7 @@
     </style>
 
     <style name="Theme.Guardian.Splash">
-        <item name="android:windowBackground">@color/guardian_primary</item>
+        <item name="android:windowBackground">@color/dash_background</item>
     </style>
 
     <style name="Theme.Guardian.Gate" parent="Theme.Guardian">
