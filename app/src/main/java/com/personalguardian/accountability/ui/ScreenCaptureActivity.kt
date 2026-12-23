@@ -57,6 +57,13 @@ class ScreenCaptureActivity : AppCompatActivity() {
             return
         }
 
+        // Unknown app (Accessibility off) counts as off limits: it could be a private one.
+        if (GuardianAccessibilityService.currentForegroundPackage == null) {
+            deliver(applicationContext, "Turn on Guardian's Accessibility access, then ask again.")
+            finish()
+            return
+        }
+
         if (GuardianAccessibilityService.currentForegroundPackage in Constants.NEVER_CLASSIFY_PACKAGES) {
             deliver(applicationContext, "I don't read GPay, messages, email or browser screens.")
             finish()
