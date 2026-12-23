@@ -35,5 +35,7 @@ object FishTts {
     }
 
     /** Removes Fish emotion tags such as (excited) before text goes to the phone voice or the chat log. */
-    fun stripTags(text: String): String = text.replace(Regex("[\(\[][a-zA-Z ,\-]{1,24}[\)\]]\s*"), "").trim()
+    fun stripTags(text: String): String = text.replace(Regex(EMOTION_TAG), "").trim()
+
+    private const val EMOTION_TAG = "[\\(\\[][a-zA-Z ,\\-]{1,24}[\\)\\]]\\s*"
 }
