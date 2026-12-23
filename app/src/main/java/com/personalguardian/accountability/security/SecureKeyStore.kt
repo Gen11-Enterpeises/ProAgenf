@@ -149,6 +149,35 @@ class SecureKeyStore(context: Context) {
         get() = prefs.getBoolean(Constants.KEY_VOICE_REPLY_ENABLED, false)
         set(value) = prefs.edit().putBoolean(Constants.KEY_VOICE_REPLY_ENABLED, value).apply()
 
+    var fishApiKey: String?
+        get() = prefs.getString("fish_api_key", null)
+        set(value) = prefs.edit().putString("fish_api_key", value).apply()
+
+    /** Optional Fish Audio voice (reference_id). Blank uses their default voice. */
+    var fishVoiceId: String?
+        get() = prefs.getString("fish_voice_id", null)
+        set(value) = prefs.edit().putString("fish_voice_id", value).apply()
+
+    var studyBlockEnabled: Boolean
+        get() = prefs.getBoolean("study_block_enabled", false)
+        set(value) = prefs.edit().putBoolean("study_block_enabled", value).apply()
+
+    var studyBlockStart: Int
+        get() = prefs.getInt("study_block_start", 18 * 60)
+        set(value) = prefs.edit().putInt("study_block_start", value).apply()
+
+    var studyBlockEnd: Int
+        get() = prefs.getInt("study_block_end", 21 * 60)
+        set(value) = prefs.edit().putInt("study_block_end", value).apply()
+
+    /** YouTube is left out by default because the lecture finder opens it. */
+    var studyBlockApps: Set<String>
+        get() = prefs.getStringSet("study_block_apps", null)?.toSet() ?: setOf(
+            "com.instagram.android", "com.facebook.katana", "com.snapchat.android",
+            "com.twitter.android", "com.reddit.frontpage", "com.netflix.mediaclient"
+        )
+        set(value) = prefs.edit().putStringSet("study_block_apps", value).apply()
+
     fun hasAiKey(): Boolean = !openAiApiKey.isNullOrBlank()
 
     fun clearAiKey() {

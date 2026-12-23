@@ -1,13 +1,17 @@
 package com.personalguardian.accountability.ui
 
+import android.app.TimePickerDialog
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.personalguardian.accountability.GuardianApplication
 import com.personalguardian.accountability.R
 import com.personalguardian.accountability.databinding.ActivitySettingsBinding
 import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.PermissionUtils
+import com.personalguardian.accountability.util.StudyBlock
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -122,6 +126,8 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        setUpVoiceAndStudyBlock()
+
         refreshDriveStatus()
         binding.driveSignInButton.setOnClickListener {
             if (keyStore.isDriveSignedIn()) {
@@ -135,6 +141,63 @@ class SettingsActivity : AppCompatActivity() {
                     com.personalguardian.accountability.drive.DriveAuthManager(this).signInIntent()
                 )
             }
+        }
+    }
+
+    private fun setUpVoiceAndStudyBlock() {
+        val keyStore = GuardianApplication.from(this).secureKeyStore
+
+        if (!keyStore.fishApiKey.isNullOrBlank()) binding.fishKeyInput.hint = "Fish Audio key saved"
+        binding.fishVoiceInput.setText(keyStore.fishVoiceId.orEmpty())
+        binding.saveFishButton.setOnClickListener {
+            val key = binding.fishKeyInput.text?.toString()?.trim().orEmpty()
+            if (key.isNotEmpty()) keyStore.fishApiKey = key
+            keyStore.fishVoiceId = binding.fishVoiceInput.text?.toString()?.trim()
+            binding.fishKeyInput.text?.clear()
+            if (key.isNotEmpty()) binding.fishKeyInput.hint = "Fish Audio key saved"
+            GuardianApplication.from(this).voiceController.speak("[excited] Voice settings saved.")
+        }
+
+        binding.studyBlockSwitch.isChecked = keyStore.studyBlockEnabled
+        binding.studyBlockSwitch.setOnCheckedChangeListener { _, checked -> keyStore.studyBlockEnabled = checked }
+
+        fun showTimes() {
+            binding.studyStartButton.text = "Starts " + StudyBlock.format(keyStore.studyBlockStart)
+            binding.studyEndButton.text = "Ends " + StudyBlock.format(keyStore.studyBlockEnd)
+        }
+        fun pickTime(current: Int, save: (Int) -> Unit) {
+            TimePickerDialog(this, { _, hour, minute ->
+                save(hour * 60 + minute)
+                showTimes()
+            }, current / 60, current % 60, false).show()
+        }
+        showTimes()
+        binding.studyStartButton.setOnClickListener {
+            pickTime(keyStore.studyBlockStart) { keyStore.studyBlockStart = it }
+        }
+        binding.studyEndButton.setOnClickListener {
+            pickTime(keyStore.studyBlockEnd) { keyStore.studyBlockEnd = it }
+        }
+
+        binding.studyAppsButton.setOnClickListener {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                .filter { it.first !in Constants.ALWAYS_ALLOWED_PACKAGES }
+                .distinctBy { it.first }
+                .sortedBy { it.second.lowercase() }
+            val selected = keyStore.studyBlockApps.toMutableSet()
+            AlertDialog.Builder(this)
+                .setTitle("Blocked during study time")
+                .setMultiChoiceItems(
+                    apps.map { it.second }.toTypedArray(),
+                    BooleanArray(apps.size) { apps[it].first in selected }
+                ) { _, which, checked ->
+                    if (checked) selected.add(apps[which].first) else selected.remove(apps[which].first)
+                }
+                .setPositiveButton("Save") { _, _ -> keyStore.studyBlockApps = selected }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
     }
 

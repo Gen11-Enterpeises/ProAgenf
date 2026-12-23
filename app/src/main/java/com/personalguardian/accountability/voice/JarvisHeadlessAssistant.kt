@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.widget.Toast
 import android.net.Uri
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
@@ -39,6 +41,16 @@ private sealed class PendingAction {
     data class SendSms(val displayName: String, val number: String, val text: String) : PendingAction()
     data class OpenWhatsApp(val displayName: String, val number: String, val text: String) : PendingAction()
     data class OpenUrl(val label: String, val url: String) : PendingAction()
+    data class ScriptedCall(
+        val displayName: String, val number: String, val purpose: String, val opening: String
+    ) : PendingAction()
+}
+
+/** A speakerphone call Guardian is helping with, one orb tap per turn. */
+private class CallSession(val name: String, val purpose: String, val opening: String) {
+    var openingSpoken = false
+    var busy = false
+    val turns = mutableListOf<ChatMessage>()
 }
 
 /**
@@ -82,10 +94,22 @@ class JarvisHeadlessAssistant(private val context: Context) {
 
     private fun isStopPhrase(lower: String): Boolean = stopPhrases.any { lower == it || lower == "$it." }
 
-    /** Called once per floater tap. Safe to call again while a conversation
-     * is already running (just re-prompts rather than stacking loops). */
+    private var call: CallSession? = null
+    private val callAudio = CallAudio()
+
+    /** Called once per orb tap. During a call Guardian placed, the tap takes the
+     * next turn on the call; otherwise it greets you and starts listening. */
     fun startConversation() {
-        if (conversationActive) return
+        val current = call
+        if (current != null) {
+            if (inCall()) {
+                takeCallTurn(current)
+                return
+            }
+            call = null
+        }
+        // A second tap starts over with a fresh greeting.
+        if (conversationActive) stopConversation()
         val keyStore = GuardianApplication.from(context).secureKeyStore
 
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
@@ -148,6 +172,8 @@ class JarvisHeadlessAssistant(private val context: Context) {
      * one fixed line every time. Picked locally (no network round-trip) so the
      * floater starts listening immediately instead of waiting on an AI call
      * just to say hello. */
+    private var lastGreeting: String? = null
+
     private fun pickGreeting(): String {
         val hour = java.time.LocalTime.now().hour
         val timeOfDay = when {
@@ -163,7 +189,9 @@ class JarvisHeadlessAssistant(private val context: Context) {
             "Yes? What do you need?",
             "At your service — what's the task?"
         )
-        return lines.random()
+        val line = lines.filter { it != lastGreeting }.random()
+        lastGreeting = line
+        return "[cheerful] $line"
     }
 
     private fun listen() {
@@ -193,7 +221,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
      * actual hands-free loop. */
     private fun reply(text: String, endsConversation: Boolean = false) {
         if (endsConversation) conversationActive = false
-        messages.add(ChatMessage("assistant", text))
+        messages.add(ChatMessage("assistant", FishTts.stripTags(text)))
         JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
         voiceController.speak(text) {
             if (conversationActive) listen() else JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
@@ -239,6 +267,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
             isTimedExitRequest(lower) -> routeToTimedExit(text, lower)
             isCloseRequest(lower) -> routeToCloseApp(text, lower)
             isReadScreenRequest(lower) -> routeToReadScreen(text)
+            isScriptedCallRequest(lower) -> routeToScriptedCall(text, apiKey)
             isProfessorRequest(lower) -> routeToProfessor(text, lower, apiKey)
             isGoodMorningRequest(lower) -> routeToGoodMorning()
             lower.contains("chatgpt") -> routeToChatGpt(text)
@@ -301,16 +330,19 @@ class JarvisHeadlessAssistant(private val context: Context) {
             lower.contains("my doubt") && lower.contains("this")
 
     private fun isProfessorRequest(lower: String): Boolean =
-        Regex("^(ask|message|text|whatsapp|sms|tell|call)\\b").containsMatchIn(lower) &&
-            Regex("\\b(professor|prof|sir|ma'?am|madam|teacher|faculty)\\b").containsMatchIn(lower) &&
-            // A bare "call Kumar sir" is an ordinary phone call.
-            !(lower.startsWith("call ") && !Regex("\\b(ask|tell|about|for)\\b").containsMatchIn(lower))
+        Regex("^(ask|message|text|whatsapp|sms|tell)\\b").containsMatchIn(lower) &&
+            Regex("\\b(professor|prof|sir|ma'?am|madam|teacher|faculty)\\b").containsMatchIn(lower)
+
+    /** "Call Kumar sir and ask ..." — a plain "call Mom" stays an ordinary call. */
+    private fun isScriptedCallRequest(lower: String): Boolean =
+        isCallRequest(lower) && Regex("\\b(ask|tell|say|saying)\\b").containsMatchIn(lower)
 
     private fun describe(action: PendingAction): String = when (action) {
         is PendingAction.OpenApp -> "open ${action.found.label}"
         is PendingAction.Call -> "call ${action.displayName}"
         is PendingAction.SendSms -> "text ${action.displayName}: \u201C${action.text}\u201D"
         is PendingAction.OpenWhatsApp -> "open WhatsApp to ${action.displayName} with that message typed in"
+        is PendingAction.ScriptedCall -> "call ${action.displayName}"
         is PendingAction.OpenUrl -> "search for \u201C${action.label}\u201D"
     }
 
@@ -465,7 +497,8 @@ class JarvisHeadlessAssistant(private val context: Context) {
     private fun buildSystemPrompt(): String = buildString {
         append(
             "You are Guardian's voice assistant, speaking out loud (hands-free), so keep replies " +
-                "short and conversational — a sentence or two, not a lecture, unless asked for detail. "
+                "short and conversational — a sentence or two, not a lecture, unless asked for detail. " +
+                "You may begin a reply with one emotion tag in square brackets, like [excited] or [calm]. "
         )
         if (latestReportJson != null) {
             append(
@@ -677,6 +710,145 @@ class JarvisHeadlessAssistant(private val context: Context) {
         }
     }
 
+    // ---- Calls Guardian speaks on ---------------------------------------
+
+    private fun routeToScriptedCall(text: String, apiKey: String) {
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val draft = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = AiChatClient().send(
+                        apiKey,
+                        "Turn the spoken request into JSON only: {\\"contact\\": string, \\"message\\": string}. " +
+                            "contact is who to call, as saved in the phone. message is what an assistant " +
+                            "should say to them on behalf of Vaibhav, short and polite, referring to him " +
+                            "as Vaibhav. Do not greet or invent details.",
+                        listOf(ChatMessage("user", text)),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
+                    val json = org.json.JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+                    json.getString("contact").trim() to json.getString("message").trim()
+                }.getOrNull()
+            }
+            if (!conversationActive) return@launch
+            if (draft == null || draft.first.isBlank() || draft.second.isBlank()) {
+                reply("I couldn't draft that call. Please say who to call and what to say.")
+                return@launch
+            }
+            val (name, message) = draft
+            val digits = name.filter { it.isDigit() || it == '+' }
+            val shortName = name.replace(Regex("(?i)\\b(professor|prof|sir|ma'?am|madam)\\b\\.?"), "").trim()
+            val found = ContactsHelper.findNumber(context, name)
+                ?: shortName.takeIf { it.isNotBlank() }?.let { ContactsHelper.findNumber(context, it) }
+            val number = found?.number ?: digits.takeIf { it.length >= 6 }
+            if (number == null) {
+                reply("I couldn't find $name in your contacts.")
+                return@launch
+            }
+            val label = found?.displayName ?: name
+            // The AI and listening notice is fixed here so no draft can drop it.
+            val opening = "[friendly] Hello, I am the AI assistant of Vaibhav S. You are on speaker, " +
+                "and I am listening so that I can reply. $message"
+            pendingAction = PendingAction.ScriptedCall(label, number, message, opening)
+            reply("Call $label and say: ${FishTts.stripTags(opening)} Yes or no?")
+        }
+    }
+
+    private fun placeScriptedCall(action: PendingAction.ScriptedCall) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            reply("I don't have Phone permission yet. Open Guardian once to grant it.")
+            return
+        }
+        // Stop the normal conversation so the microphone is free for the call.
+        conversationActive = false
+        voiceController.stopListening()
+        speak("Dialling. Turn on Speaker and your volume, then tap me when they answer.") {
+            call = CallSession(action.displayName, action.purpose, action.opening)
+            JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(action.number)}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                call = null
+                speakOnce("I couldn't place that call.")
+            }
+        }
+    }
+
+    private fun inCall(): Boolean {
+        val mode = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+    }
+
+    /** First tap reads the opening. Each later tap listens until the other
+     * person goes quiet (or you tap again), then answers aloud. */
+    private fun takeCallTurn(session: CallSession) {
+        if (session.busy) {
+            callAudio.stop()
+            return
+        }
+        session.busy = true
+        if (!session.openingSpoken) {
+            session.openingSpoken = true
+            session.turns.add(ChatMessage("assistant", FishTts.stripTags(session.opening)))
+            sayOnCall(session, session.opening)
+            return
+        }
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
+        scope.launch {
+            val heard = withContext(Dispatchers.IO) {
+                runCatching {
+                    callAudio.record()?.let {
+                        callAudio.transcribe(it, keyStore.openAiApiKey, keyStore.aiBaseUrl, keyStore.fishApiKey)
+                    }
+                }.getOrNull()
+            }
+            if (heard == null) {
+                // Shown, not spoken, so the other person doesn't hear it.
+                Toast.makeText(context, "I couldn't hear or transcribe that. Is Speaker on?", Toast.LENGTH_LONG).show()
+                session.busy = false
+                JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+                return@launch
+            }
+            JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+            session.turns.add(ChatMessage("user", heard))
+            val answer = withContext(Dispatchers.IO) {
+                runCatching {
+                    AiChatClient().send(
+                        keyStore.openAiApiKey.orEmpty(),
+                        "You are the AI assistant of Vaibhav S, speaking aloud on a phone call with " +
+                            "${session.name}. Why you called: ${session.purpose}. Answer in one or two " +
+                            "short polite sentences. Never agree to a time, payment or promise for him; " +
+                            "say you will pass it on to him. Never claim to be human. No markdown.",
+                        session.turns.takeLast(12),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
+                }.getOrElse { "Sorry, I am having trouble. Vaibhav will get back to you." }
+            }
+            session.turns.add(ChatMessage("assistant", answer))
+            sayOnCall(session, answer)
+        }
+    }
+
+    private fun sayOnCall(session: CallSession, text: String) {
+        if (!inCall()) {
+            session.busy = false
+            call = null
+            JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+            return
+        }
+        speak(text) {
+            session.busy = false
+            JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+        }
+    }
+
     // ---- Executing a confirmed action -----------------------------------
 
     private fun executePendingAction(action: PendingAction) {
@@ -704,6 +876,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
             }
             is PendingAction.OpenWhatsApp -> { openWhatsApp(action); pendingAction = null }
             is PendingAction.OpenUrl -> { openUrlInNewTab(action); pendingAction = null }
+            is PendingAction.ScriptedCall -> { pendingAction = null; placeScriptedCall(action) }
         }
     }
 

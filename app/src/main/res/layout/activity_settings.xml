@@ -264,6 +264,84 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:text="Fish Audio voice (free s2.1-pro-free model). Text it speaks is sent to Fish Audio. Leave empty to use the phone voice."
+            android:textColor="@color/dash_text_secondary"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/fishKeyInput"
+            style="@style/DashSettingsInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autofillHints=""
+            android:hint="Fish Audio API key"
+            android:inputType="textPassword" />
+
+        <EditText
+            android:id="@+id/fishVoiceInput"
+            style="@style/DashSettingsInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autofillHints=""
+            android:hint="Voice ID (optional)"
+            android:inputType="text" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/saveFishButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Save voice settings"
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan" />
+
+        <View style="@style/DashSettingsDivider" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/studyBlockSwitch"
+            style="@style/DashSettingsSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Block chosen apps during study time" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/studyStartButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Starts"
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/studyEndButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ends"
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/studyAppsButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Choose apps to block"
+            android:textColor="@color/dash_neon_cyan"
+            app:strokeColor="@color/dash_neon_cyan" />
+
+        <View style="@style/DashSettingsDivider" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:text="@string/revoke_permissions_hint"
             android:textColor="@color/dash_text_secondary"
             android:textSize="13sp" />

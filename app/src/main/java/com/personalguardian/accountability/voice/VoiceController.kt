@@ -2,6 +2,9 @@ package com.personalguardian.accountability.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.widget.Toast
+import com.personalguardian.accountability.GuardianApplication
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -85,6 +88,59 @@ class VoiceController(private val context: Context) {
      * used to chain "speak, then start listening again" for a hands-free
      * back-and-forth instead of a one-shot reply. */
     fun speak(text: String, onDone: () -> Unit = {}) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            mainHandler.post { speak(text, onDone) }
+            return
+        }
+        stopSpeaking()
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        val key = keyStore.fishApiKey
+        if (key.isNullOrBlank()) {
+            speakOnDevice(FishTts.stripTags(text), onDone)
+            return
+        }
+        val ticket = generation
+        val voiceId = keyStore.fishVoiceId
+        Thread {
+            val result = runCatching {
+                val file = java.io.File.createTempFile("fish", ".mp3", context.cacheDir)
+                FishTts.fetch(key, voiceId, text, file)
+            }
+            mainHandler.post {
+                if (ticket != generation) {
+                    result.getOrNull()?.delete()
+                    return@post
+                }
+                val file = result.getOrNull()
+                if (file == null || !play(file, onDone)) {
+                    val why = result.exceptionOrNull()?.message ?: "playback failed"
+                    Toast.makeText(context, "Fish Audio: $why. Using phone voice.", Toast.LENGTH_LONG).show()
+                    speakOnDevice(FishTts.stripTags(text), onDone)
+                }
+            }
+        }.start()
+    }
+
+    private var player: MediaPlayer? = null
+    private var generation = 0
+
+    private fun play(file: java.io.File, onDone: () -> Unit): Boolean = try {
+        player = MediaPlayer().apply {
+            setDataSource(file.absolutePath)
+            setOnCompletionListener {
+                file.delete()
+                onDone()
+            }
+            prepare()
+            start()
+        }
+        true
+    } catch (t: Exception) {
+        file.delete()
+        false
+    }
+
+    private fun speakOnDevice(text: String, onDone: () -> Unit) {
         val utteranceId = "guardian_tts_${System.nanoTime()}"
         val existing = tts
         if (existing != null && ttsReady) {
@@ -117,11 +173,15 @@ class VoiceController(private val context: Context) {
     }
 
     fun stopSpeaking() {
+        generation++
+        player?.release()
+        player = null
         tts?.stop()
     }
 
     fun release() {
         stopListening()
+        stopSpeaking()
         tts?.stop()
         tts?.shutdown()
         tts = null

@@ -16,6 +16,7 @@ import com.personalguardian.accountability.content.ContentClassifier
 import com.personalguardian.accountability.ui.PermissionGateActivity
 import com.personalguardian.accountability.ui.ScrollNudgeActivity
 import com.personalguardian.accountability.util.Constants
+import com.personalguardian.accountability.util.StudyBlock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,10 +72,38 @@ class GuardianAccessibilityService : AccessibilityService() {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> handleWindowStateChanged(packageName)
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> handleContentChanged(packageName)
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> handleScroll(packageName)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                if (!enforceStudyBlockOnOpenApp(packageName)) handleContentChanged(packageName)
+            }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                if (!enforceStudyBlockOnOpenApp(packageName)) handleScroll(packageName)
+            }
             else -> return
         }
+    }
+
+    private var lastStudyCheckAt: Long = 0
+
+    /** Catches an app that was already open when study time began. */
+    private fun enforceStudyBlockOnOpenApp(packageName: String): Boolean {
+        if (packageName != lastExternalPackage) return false
+        val now = System.currentTimeMillis()
+        if (now - lastStudyCheckAt < 2_000) return false
+        lastStudyCheckAt = now
+        return enforceStudyBlock(packageName, GuardianApplication.from(applicationContext))
+    }
+
+    private fun enforceStudyBlock(packageName: String, app: GuardianApplication): Boolean {
+        if (!StudyBlock.blocks(app.secureKeyStore, packageName)) return false
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        val now = System.currentTimeMillis()
+        if (packageName != lastLockoutSpokenPackage || now - lastLockoutSpokenAt >= 15_000) {
+            lastLockoutSpokenPackage = packageName
+            lastLockoutSpokenAt = now
+            val until = StudyBlock.format(app.secureKeyStore.studyBlockEnd)
+            app.voiceController.speak("It's study time. That stays closed until $until.")
+        }
+        return true
     }
 
     private fun handleWindowStateChanged(packageName: String) {
@@ -117,6 +146,8 @@ class GuardianAccessibilityService : AccessibilityService() {
                         return@launch
                     }
                 }
+
+                if (enforceStudyBlock(packageName, app)) return@launch
 
                 if (app.secureKeyStore.monitoringPaused) return@launch // user has frozen Guardian
                 if (!app.repository.isMonitored(packageName)) return@launch
