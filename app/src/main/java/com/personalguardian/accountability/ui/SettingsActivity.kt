@@ -161,7 +161,7 @@ class SettingsActivity : AppCompatActivity() {
             keyStore.fishVoiceId = binding.fishVoiceInput.text?.toString()?.trim()
             binding.fishKeyInput.text?.clear()
             if (key.isNotEmpty()) binding.fishKeyInput.hint = "Fish Audio key saved"
-            GuardianApplication.from(this).voiceController.speak("[excited] Voice settings saved.")
+            GuardianApplication.from(this).voiceController.speak("(excited) Voice settings saved.")
         }
 
         binding.studyBlockSwitch.isChecked = keyStore.studyBlockEnabled

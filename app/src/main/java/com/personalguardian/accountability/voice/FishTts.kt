@@ -23,7 +23,10 @@ object FishTts {
             val body = JSONObject().put("text", text).put("format", "mp3")
             if (!voiceId.isNullOrBlank()) body.put("reference_id", voiceId)
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            check(connection.responseCode in 200..299) { "error ${connection.responseCode}" }
+            if (connection.responseCode !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().take(160)
+                error("Fish ${connection.responseCode}: $detail")
+            }
             connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
             return target
         } finally {
@@ -31,6 +34,6 @@ object FishTts {
         }
     }
 
-    /** Removes [excited]-style tags for the phone's own voice and saved text. */
-    fun stripTags(text: String): String = text.replace(Regex("\\[[^\\]]*\\]\\s*"), "").trim()
+    /** Removes Fish emotion tags such as (excited) before text goes to the phone voice or the chat log. */
+    fun stripTags(text: String): String = text.replace(Regex("[\(\[][a-zA-Z ,\-]{1,24}[\)\]]\s*"), "").trim()
 }

@@ -191,7 +191,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
         )
         val line = lines.filter { it != lastGreeting }.random()
         lastGreeting = line
-        return "[cheerful] $line"
+        return "(cheerful) $line"
     }
 
     private fun listen() {
@@ -498,7 +498,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
         append(
             "You are Guardian's voice assistant, speaking out loud (hands-free), so keep replies " +
                 "short and conversational — a sentence or two, not a lecture, unless asked for detail. " +
-                "You may begin a reply with one emotion tag in square brackets, like [excited] or [calm]. "
+                "You may begin a reply with one emotion tag in parentheses, like (excited) or (calm). "
         )
         if (latestReportJson != null) {
             append(
@@ -748,7 +748,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
             }
             val label = found?.displayName ?: name
             // The AI and listening notice is fixed here so no draft can drop it.
-            val opening = "[friendly] Hello, I am the AI assistant of Vaibhav S. You are on speaker, " +
+            val opening = "(friendly) Hello, I am the AI assistant of Vaibhav S. You are on speaker, " +
                 "and I am listening so that I can reply. $message"
             pendingAction = PendingAction.ScriptedCall(label, number, message, opening)
             reply("Call $label and say: ${FishTts.stripTags(opening)} Yes or no?")
