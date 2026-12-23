@@ -13,12 +13,17 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.DisplayMetrics
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.personalguardian.accountability.GuardianApplication
 import com.personalguardian.accountability.R
+import com.personalguardian.accountability.service.GuardianAccessibilityService
+import com.personalguardian.accountability.service.ScreenCaptureService
 import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.vision.ExplainThisClient
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +57,12 @@ class ScreenCaptureActivity : AppCompatActivity() {
             return
         }
 
+        if (GuardianAccessibilityService.currentForegroundPackage in Constants.NEVER_CLASSIFY_PACKAGES) {
+            deliver(applicationContext, "I don't read GPay, messages, email or browser screens.")
+            finish()
+            return
+        }
+
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(projectionManager.createScreenCaptureIntent(), REQUEST_CODE)
     }
@@ -60,28 +71,30 @@ class ScreenCaptureActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_CODE || resultCode != Activity.RESULT_OK || data == null) {
             Toast.makeText(this, "Screen-capture permission wasn't granted.", Toast.LENGTH_SHORT).show()
+            deliver(applicationContext, "Okay, I didn't take the screenshot.")
             finish()
             return
         }
 
+        ScreenCaptureService.onReady = { capture(resultCode, data) }
+        ContextCompat.startForegroundService(this, Intent(this, ScreenCaptureService::class.java))
+    }
+
+    private fun capture(resultCode: Int, data: Intent) {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = try {
             projectionManager.getMediaProjection(resultCode, data)
-        } catch (securityException: SecurityException) {
-            // Android 14+ requires a running FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            // service at this exact call, which Guardian doesn't declare (its
-            // existing foreground service is type "specialUse", not media
-            // projection) — a known gap on very new OS versions; works as-is on
-            // the Android 10 device this was built for. Fails loudly rather than
-            // silently instead of crashing the app.
-            Toast.makeText(
-                this,
-                "Screen capture isn't wired up for this Android version yet.",
-                Toast.LENGTH_LONG
-            ).show()
+        } catch (t: Exception) {
+            null
+        }
+        if (projection == null) {
+            deliver(applicationContext, "Android wouldn't let me capture the screen.")
+            stopService(Intent(this, ScreenCaptureService::class.java))
             finish()
             return
         }
+        // Android 14 refuses to create a display until a callback is registered.
+        projection.registerCallback(object : MediaProjection.Callback() {}, Handler(Looper.getMainLooper()))
         mediaProjection = projection
 
         val metrics = DisplayMetrics()
@@ -106,12 +119,14 @@ class ScreenCaptureActivity : AppCompatActivity() {
             }
         }, null)
 
-        virtualDisplay = projection.createVirtualDisplay(
-            "GuardianExplainThis",
-            width, height, density,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface, null, null
-        )
+        Handler(Looper.getMainLooper()).postDelayed({
+            virtualDisplay = projection.createVirtualDisplay(
+                "GuardianExplainThis",
+                width, height, density,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface, null, null
+            )
+        }, 600)
     }
 
     private fun imageToBitmap(image: android.media.Image, width: Int, height: Int): Bitmap? {
@@ -139,23 +154,27 @@ class ScreenCaptureActivity : AppCompatActivity() {
         virtualDisplay = null
         imageReader = null
         mediaProjection = null
+        stopService(Intent(this, ScreenCaptureService::class.java))
     }
 
     /** Runs independently of this (already-finished) activity's lifecycle. */
     @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     private fun processFrame(bitmap: Bitmap) {
         val appContext = applicationContext
+        val question = intent.getStringExtra(EXTRA_QUESTION)
         GlobalScope.launch(Dispatchers.IO) {
             val keyStore = GuardianApplication.from(appContext).secureKeyStore
             val apiKey = keyStore.openAiApiKey ?: return@launch
             val explanation = runCatching {
-                ExplainThisClient.explain(apiKey, bitmap, keyStore.aiBaseUrl, keyStore.aiModel)
+                ExplainThisClient.explain(apiKey, bitmap, keyStore.aiBaseUrl, keyStore.aiModel, question)
             }
                 .getOrElse { "Sorry — couldn't reach the AI service just now. Try again in a moment." }
 
             withContext(Dispatchers.Main) {
                 showExplanationNotification(appContext, explanation)
-                if (keyStore.voiceReplyEnabled) {
+                if (onResult != null) {
+                    deliver(appContext, explanation)
+                } else if (keyStore.voiceReplyEnabled) {
                     GuardianApplication.from(appContext).voiceController.speak(explanation)
                 }
             }
@@ -187,5 +206,15 @@ class ScreenCaptureActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_CODE = 9100
+        const val EXTRA_QUESTION = "question"
+
+        /** Set by the floating assistant so it can speak the answer itself. */
+        var onResult: ((String) -> Unit)? = null
+
+        private fun deliver(context: Context, text: String) {
+            val listener = onResult
+            onResult = null
+            if (listener != null) listener(text) else Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        }
     }
 }

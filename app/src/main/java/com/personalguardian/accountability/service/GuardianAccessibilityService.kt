@@ -50,6 +50,7 @@ class GuardianAccessibilityService : AccessibilityService() {
 
     private var lastHandledPackage: String? = null
     private var lastHandledAt: Long = 0
+    private var lastExternalPackage: String? = null
     private var lastLockoutSpokenPackage: String? = null
     private var lastLockoutSpokenAt: Long = 0
 
@@ -88,6 +89,9 @@ class GuardianAccessibilityService : AccessibilityService() {
         if (packageName == lastHandledPackage && now - lastHandledAt < 800) return
         lastHandledPackage = packageName
         lastHandledAt = now
+        if (packageName != applicationContext.packageName && packageName != "com.android.systemui") {
+            lastExternalPackage = packageName
+        }
 
         if (packageName == Constants.CHATGPT_PACKAGE && pendingChatGptPrompt != null) {
             attemptChatGptAutomation()
@@ -377,7 +381,7 @@ class GuardianAccessibilityService : AccessibilityService() {
          * to resolve "block/close/exit this" to a concrete app without needing
          * its own, separate foreground-tracking logic. */
         val currentForegroundPackage: String?
-            get() = instanceRef?.get()?.lastHandledPackage
+            get() = instanceRef?.get()?.lastExternalPackage
 
         /** Leaves whatever app is currently in front, right now, no questions
          * asked — the voice "close/exit this app" command. Same mechanism as

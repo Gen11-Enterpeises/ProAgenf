@@ -21,16 +21,16 @@ object ExplainThisClient {
         apiKey: String,
         frame: Bitmap,
         baseUrl: String = Constants.DEFAULT_AI_BASE_URL,
-        model: String = Constants.DEFAULT_AI_MODEL
+        model: String = Constants.DEFAULT_AI_MODEL,
+        question: String? = null
     ): String {
         val resized = downscale(frame, MAX_DIMENSION)
         val base64 = toBase64Jpeg(resized)
-        val prompt = "This is a single frame from whatever I was just looking at on my phone " +
-            "(likely a lecture/video paused on a moment I didn't understand). Explain what's shown " +
-            "or being discussed in the simplest possible terms — as if explaining it to a complete " +
-            "beginner, step by step, with a short concrete example if it helps. If the image doesn't " +
-            "show anything explainable (a home screen, a blank frame, etc.), say so plainly instead " +
-            "of inventing an explanation."
+        val prompt = "This is one screenshot of what I am studying or looking at on my phone. " +
+            "Your answer is read aloud, so use short plain sentences and no markdown. First say " +
+            "in one sentence what my doubt is most likely about. Then explain it simply, step by " +
+            "step, with one small example. If nothing on screen needs explaining, say so." +
+            if (question.isNullOrBlank()) "" else " What I asked: $question"
         return AiChatClient().sendWithImage(apiKey, prompt, base64, baseUrl = baseUrl, model = model)
     }
 

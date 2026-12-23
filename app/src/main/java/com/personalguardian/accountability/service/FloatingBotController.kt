@@ -1,8 +1,5 @@
 package com.personalguardian.accountability.service
 
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -13,8 +10,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
-import com.personalguardian.accountability.R
 import com.personalguardian.accountability.security.SecureKeyStore
 import com.personalguardian.accountability.ui.QuickMenuActivity
 import com.personalguardian.accountability.util.PermissionUtils
@@ -38,10 +33,8 @@ class FloatingBotController(private val context: Context) {
 
     private var windowManager: WindowManager? = null
     private var botRoot: FrameLayout? = null
-    private var botIcon: ImageView? = null
-    private var botGlow: View? = null
+    private var orb: JarvisOrbView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
-    private var pulseAnimator: ObjectAnimator? = null
     private var currentlyPaused = false
     private val jarvis by lazy { JarvisHeadlessAssistant(context.applicationContext) }
 
@@ -78,27 +71,12 @@ class FloatingBotController(private val context: Context) {
         layoutParams = params
 
         currentlyPaused = secureKeyStore.monitoringPaused
-        val glow = View(context).apply {
-            background = context.getDrawable(R.drawable.bg_minibot_glow)?.mutate()
-        }
-        val icon = ImageView(context).apply {
-            setImageResource(if (currentlyPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot)
-            setPadding(8, 8, 8, 8)
-        }
+        val orbView = JarvisOrbView(context).apply { frozen = currentlyPaused }
         val root = FrameLayout(context).apply {
-            addView(
-                glow,
-                FrameLayout.LayoutParams(64.dp, 64.dp).apply { gravity = Gravity.CENTER }
-            )
-            addView(
-                icon,
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-                    .apply { gravity = Gravity.CENTER }
-            )
+            addView(orbView, FrameLayout.LayoutParams(88.dp, 88.dp))
         }
         botRoot = root
-        botIcon = icon
-        botGlow = glow
+        orb = orbView
 
         attachDragAndTapBehavior(root, params)
         JarvisVoiceState.addListener(voiceStateListener)
@@ -110,57 +88,27 @@ class FloatingBotController(private val context: Context) {
             // permission is granted — fail silently rather than crash the service.
             JarvisVoiceState.removeListener(voiceStateListener)
             botRoot = null
-            botIcon = null
-            botGlow = null
+            orb = null
         }
     }
 
     fun refreshIcon(secureKeyStore: SecureKeyStore) {
         currentlyPaused = secureKeyStore.monitoringPaused
-        botIcon?.setImageResource(if (currentlyPaused) R.drawable.ic_minibot_paused else R.drawable.ic_minibot)
+        orb?.frozen = currentlyPaused
     }
 
     fun hide() {
         botRoot?.let {
             try { windowManager?.removeView(it) } catch (t: Throwable) { /* already gone */ }
         }
-        pulseAnimator?.cancel()
-        pulseAnimator = null
         JarvisVoiceState.removeListener(voiceStateListener)
         botRoot = null
-        botIcon = null
-        botGlow = null
+        orb = null
         layoutParams = null
     }
 
-    /** Recolors and pulses the glow behind the bubble to match the live voice
-     * conversation (if any) — idle most of the time, since a conversation is
-     * only running while a voice screen opened from this bubble is active. */
     private fun applyVoiceState(state: JarvisVoiceState.State) {
-        val glow = botGlow ?: return
-        val colorRes = when (state) {
-            JarvisVoiceState.State.IDLE -> android.R.color.transparent
-            JarvisVoiceState.State.LISTENING -> R.color.dash_neon_cyan
-            JarvisVoiceState.State.THINKING -> R.color.dash_neon_green
-            JarvisVoiceState.State.SPEAKING -> R.color.dash_neon_magenta
-        }
-        pulseAnimator?.cancel()
-        if (state == JarvisVoiceState.State.IDLE) {
-            glow.background?.clearColorFilter()
-            glow.scaleX = 1f
-            glow.scaleY = 1f
-            glow.alpha = 1f
-        } else {
-            glow.background?.mutate()?.setTint(context.resources.getColor(colorRes, null))
-            val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.4f, 1f)
-            val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.4f, 1f)
-            val alpha = PropertyValuesHolder.ofFloat(View.ALPHA, 0.6f, 1f, 0.6f)
-            pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(glow, scaleX, scaleY, alpha).apply {
-                duration = if (state == JarvisVoiceState.State.LISTENING) 900L else 1400L
-                repeatCount = ValueAnimator.INFINITE
-                start()
-            }
-        }
+        orb?.voiceState = state
     }
 
     @SuppressLint("ClickableViewAccessibility")

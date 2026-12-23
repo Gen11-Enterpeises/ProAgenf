@@ -223,11 +223,12 @@ class JarvisHeadlessAssistant(private val context: Context) {
 
         val pending = pendingAction
         if (pending != null) {
-            val confirms = listOf("yes", "yeah", "yep", "sure", "confirm", "ok", "okay").any { lower.contains(it) }
-            val declines = listOf("no", "nope", "cancel", "never mind", "nevermind").any { lower.contains(it) }
+            // Whole words only, and any "no" wins: "don't send it" must never send.
+            val declines = Regex("\\b(no|nope|not|don'?t|cancel|stop|never ?mind)\\b").containsMatchIn(lower)
+            val confirms = Regex("\\b(yes|yeah|yep|sure|confirm|ok|okay)\\b").containsMatchIn(lower)
             when {
-                confirms -> executePendingAction(pending)
                 declines -> { pendingAction = null; reply("Okay, cancelled.") }
+                confirms -> executePendingAction(pending)
                 else -> reply("Just to confirm — ${describe(pending)}? (yes/no)")
             }
             return
@@ -237,7 +238,8 @@ class JarvisHeadlessAssistant(private val context: Context) {
             isBlockRequest(lower) -> routeToBlockApp(text, lower)
             isTimedExitRequest(lower) -> routeToTimedExit(text, lower)
             isCloseRequest(lower) -> routeToCloseApp(text, lower)
-            isReadScreenRequest(lower) -> routeToReadScreen()
+            isReadScreenRequest(lower) -> routeToReadScreen(text)
+            isProfessorRequest(lower) -> routeToProfessor(text, lower, apiKey)
             isGoodMorningRequest(lower) -> routeToGoodMorning()
             lower.contains("chatgpt") -> routeToChatGpt(text)
             isLectureRequest(lower) -> routeToLecture(text, keyStore.youtubeApiKey, apiKey)
@@ -294,8 +296,15 @@ class JarvisHeadlessAssistant(private val context: Context) {
 
     private fun isReadScreenRequest(lower: String): Boolean =
         (lower.contains("read") && (lower.contains("screen") || lower.contains("this app"))) ||
-            lower.contains("what's on my screen") || lower.contains("whats on my screen") ||
-            lower.contains("explain this screen") || lower.contains("explain what's on screen")
+            lower.contains("screenshot") || lower.contains("screen shot") ||
+            lower.contains("on my screen") || lower.contains("this screen") ||
+            lower.contains("my doubt") && lower.contains("this")
+
+    private fun isProfessorRequest(lower: String): Boolean =
+        Regex("^(ask|message|text|whatsapp|sms|tell|call)\\b").containsMatchIn(lower) &&
+            Regex("\\b(professor|prof|sir|ma'?am|madam|teacher|faculty)\\b").containsMatchIn(lower) &&
+            // A bare "call Kumar sir" is an ordinary phone call.
+            !(lower.startsWith("call ") && !Regex("\\b(ask|tell|about|for)\\b").containsMatchIn(lower))
 
     private fun describe(action: PendingAction): String = when (action) {
         is PendingAction.OpenApp -> "open ${action.found.label}"
@@ -599,29 +608,73 @@ class JarvisHeadlessAssistant(private val context: Context) {
         reply("Done.")
     }
 
-    /** Launches the existing, user-consented "explain what's on screen" flow
-     * (Android's own MediaProjection permission dialog, not a silent capture —
-     * see ScreenCaptureActivity) for whatever app is currently in front. Refuses
-     * for GPay and the same messaging/email/browser apps Guardian never reads
-     * regardless of how the request is phrased — asking for it "only if I say
-     * so" doesn't change what the capability is once it exists for an app like
-     * that; see this file's class doc and the earlier conversation holding this
-     * line for background/content-reading requests generally. */
-    private fun routeToReadScreen() {
-        val foreground = GuardianAccessibilityService.currentForegroundPackage
-        if (foreground != null && (foreground in Constants.NEVER_CLASSIFY_PACKAGES)) {
-            reply(
-                if (foreground == Constants.GPAY_PACKAGE) {
-                    "I won't read GPay's screen — that one's always off-limits."
-                } else {
-                    "I don't read messages, email or browser content, even on request — that line doesn't move."
-                }
-            )
+    /** One user-approved screenshot, explained out loud. Android shows its own
+     * permission dialog first. ScreenCaptureActivity refuses GPay, messaging,
+     * email and browser screens. */
+    private fun routeToReadScreen(question: String) {
+        if (GuardianAccessibilityService.currentForegroundPackage in Constants.NEVER_CLASSIFY_PACKAGES) {
+            reply("I don't read GPay, messages, email or browser screens.")
             return
         }
-        reply("One second — Android will ask you to confirm the screen capture.")
-        val intent = Intent(context, ScreenCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        ScreenCaptureActivity.onResult = { answer -> reply(answer) }
+        val intent = Intent(context, ScreenCaptureActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(ScreenCaptureActivity.EXTRA_QUESTION, question)
         context.startActivity(intent)
+    }
+
+    /** Drafts a note to a teacher. The line saying it is an AI assistant is
+     * added here in code, so no draft can leave it out. Nothing is sent without
+     * a spoken yes. */
+    private fun routeToProfessor(text: String, lower: String, apiKey: String) {
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val draft = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = AiChatClient().send(
+                        apiKey,
+                        "Turn the student's spoken request into JSON only: {\"contact\": string, \"message\": string}. " +
+                            "contact is the teacher's name as it would be saved in the phone, for example Kumar Sir. " +
+                            "Leave it empty if no name was said. message is a short polite request written by " +
+                            "an assistant about the student, calling him Vaibhav and the reader Sir or Ma'am. " +
+                            "Do not greet, sign or invent details such as dates or unit numbers.",
+                        listOf(ChatMessage("user", text)),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
+                    val json = org.json.JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+                    json.getString("contact").trim() to json.getString("message").trim()
+                }.getOrNull()
+            }
+            if (!conversationActive) return@launch
+            if (draft == null || draft.second.isBlank()) {
+                reply("I couldn't draft that. Please say it again.")
+                return@launch
+            }
+            val (name, body) = draft
+            if (name.isBlank()) {
+                reply("Which teacher? Say the whole request again with the name.")
+                return@launch
+            }
+            val shortName = name.replace(Regex("(?i)\\b(professor|prof|sir|ma'?am|madam)\\b\\.?"), "").trim()
+            val found = ContactsHelper.findNumber(context, name)
+                ?: shortName.takeIf { it.isNotBlank() }?.let { ContactsHelper.findNumber(context, it) }
+            if (found == null) {
+                reply("I couldn't find $name in your contacts.")
+                return@launch
+            }
+            val message = "Hello, I am the AI assistant of Vaibhav S, writing on his behalf. $body"
+            val bySms = lower.startsWith("sms ") || lower.startsWith("text ")
+            val note = if (lower.startsWith("call ")) "I can't talk on a phone call, so I drafted a message. " else ""
+            pendingAction = if (bySms) {
+                PendingAction.SendSms(found.displayName, found.number, message)
+            } else {
+                PendingAction.OpenWhatsApp(found.displayName, found.number, message)
+            }
+            val how = if (bySms) "Send this text" else "Open WhatsApp with this"
+            reply("$note$how to ${found.displayName}? $message Yes or no?")
+        }
     }
 
     // ---- Executing a confirmed action -----------------------------------
@@ -688,7 +741,9 @@ class JarvisHeadlessAssistant(private val context: Context) {
     }
 
     private fun openWhatsApp(action: PendingAction.OpenWhatsApp) {
-        val digitsOnly = action.number.filter { it.isDigit() || it == '+' }
+        val raw = action.number.filter { it.isDigit() || it == '+' }
+        // wa.me needs a country code; a bare 10-digit number is taken as Indian.
+        val digitsOnly = if (raw.length == 10 && !raw.startsWith("+")) "91$raw" else raw.removePrefix("+")
         val url = "https://wa.me/$digitsOnly?text=" + Uri.encode(action.text)
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

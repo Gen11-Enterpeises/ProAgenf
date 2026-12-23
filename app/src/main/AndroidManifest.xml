@@ -45,10 +45,7 @@
          sent to a server beyond the device's own (optionally offline) recognizer. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- Declared for forward-compatibility with newer Android versions' screen-
-         capture rules; the explicit, user-triggered "Explain what's on screen"
-         single screenshot (see ScreenCaptureActivity) does not run a foreground
-         service of this type today — see that file's own comment on the gap. -->
+    <!-- The one-shot, user-approved screenshot (ScreenCaptureService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- "Call X" / "message X" voice or text commands — both always require an
@@ -154,6 +151,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows a persistent notification with the user's remaining distraction-app time so the app can keep accurate session timers while in the background." />
         </service>
+
+        <service
+            android:name=".service.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <receiver
             android:name=".service.BootReceiver"
