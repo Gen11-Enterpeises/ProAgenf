@@ -720,7 +720,7 @@ class JarvisHeadlessAssistant(private val context: Context) {
                 runCatching {
                     val raw = AiChatClient().send(
                         apiKey,
-                        "Turn the spoken request into JSON only: {\\"contact\\": string, \\"message\\": string}. " +
+                        "Turn the spoken request into JSON only: {\"contact\": string, \"message\": string}. " +
                             "contact is who to call, as saved in the phone. message is what an assistant " +
                             "should say to them on behalf of Vaibhav, short and polite, referring to him " +
                             "as Vaibhav. Do not greet or invent details.",
