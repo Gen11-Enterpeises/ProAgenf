@@ -36,7 +36,11 @@ class FloatingBotController(private val context: Context) {
     private var orb: JarvisOrbView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var currentlyPaused = false
-    private val jarvis by lazy { JarvisHeadlessAssistant(context.applicationContext) }
+    // Constructed here (not lazily on first tap) so the singleton
+    // GuardianAccessibilityService reaches for — to speak a block/study-block
+    // "why do you need this" challenge — already exists from the moment the
+    // floater is alive, not only after the orb has been tapped once.
+    private val jarvis = JarvisHeadlessAssistant(context.applicationContext)
 
     private val voiceStateListener: (JarvisVoiceState.State) -> Unit = { state -> applyVoiceState(state) }
 
@@ -73,7 +77,9 @@ class FloatingBotController(private val context: Context) {
         currentlyPaused = secureKeyStore.monitoringPaused
         val orbView = JarvisOrbView(context).apply { frozen = currentlyPaused }
         val root = FrameLayout(context).apply {
-            addView(orbView, FrameLayout.LayoutParams(88.dp, 88.dp))
+            // Big enough for the orb's bezel ticks and hex plate to actually
+            // read as detail instead of smearing into noise at icon size.
+            addView(orbView, FrameLayout.LayoutParams(108.dp, 108.dp))
         }
         botRoot = root
         orb = orbView

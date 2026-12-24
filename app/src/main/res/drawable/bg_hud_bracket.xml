@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One targeting-reticle corner bracket, top-left orientation. Reused for
+     all four screen corners by rotating the ImageView that hosts it
+     (0/90/180/270), rather than drawing four separate assets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:pathData="M2,14 L2,6 A4,4 0 0 1 6,2 L14,2"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+</vector>

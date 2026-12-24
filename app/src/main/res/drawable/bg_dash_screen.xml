@@ -20,4 +20,17 @@
                 android:endColor="#0000E5FF" />
         </shape>
     </item>
+    <!-- A second, fainter glow low in the frame so the screen reads as one
+         lit chamber rather than a single spotlight at the top. -->
+    <item android:gravity="center_horizontal|bottom">
+        <shape android:shape="oval">
+            <size android:width="440dp" android:height="320dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="200dp"
+                android:startColor="#10FF2D95"
+                android:centerColor="#08FF2D95"
+                android:endColor="#00FF2D95" />
+        </shape>
+    </item>
 </layer-list>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A thin horizontal glow, faded at both ends — animated top-to-bottom in
+     MainActivity to read as a slow HUD scan sweeping the whole screen. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:startColor="#0000E5FF"
+        android:centerColor="#5500E5FF"
+        android:endColor="#0000E5FF"
+        android:type="linear" />
+</shape>

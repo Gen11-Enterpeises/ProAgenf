@@ -1,89 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The root is a FrameLayout, not just the ScrollView, so the HUD scanline
+     and the four corner targeting brackets can sit fixed on top of the
+     scrolling content instead of scrolling away with it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_dash_screen">
 
-    <LinearLayout
-        android:id="@+id/dashRootColumn"
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="match_parent">
 
         <LinearLayout
+            android:id="@+id/dashRootColumn"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <View
-                android:id="@+id/statusDot"
-                android:layout_width="8dp"
-                android:layout_height="8dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/dot_status_online" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="@color/dash_text_primary"
-                    android:textSize="26sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="0.02" />
-
-                <TextView
-                    android:id="@+id/statusSubtitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="SYSTEM ONLINE"
-                    android:textColor="@color/dash_neon_cyan"
-                    android:textSize="10sp"
-                    android:letterSpacing="0.15"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/pauseButton"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_dash_pill_magenta"
-                android:textColor="@color/dash_neon_magenta"
-                android:text="Freeze"
-                tools:text="Freeze" />
-        </LinearLayout>
-
-        <!-- Jarvis voice entry point: the same hands-free conversation the
-             floater's tap opens, also reachable without leaving the floater
-             hidden or relying on finding the bubble on screen. -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/talkToGuardianButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:minHeight="56dp"
-            android:background="@drawable/bg_dash_pill_cyan"
-            android:textColor="@color/dash_neon_cyan"
-            android:textStyle="bold"
-            android:text="🎙  Talk to Guardian" />
-
-        <!-- Gauge card: useful vs. wasted time today -->
-        <FrameLayout
-            android:id="@+id/gaugeCard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_dash_card"
+            android:orientation="vertical"
             android:padding="20dp">
 
             <LinearLayout
@@ -92,183 +26,398 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
-                <FrameLayout
-                    android:layout_width="120dp"
-                    android:layout_height="120dp">
-
-                    <View
-                        android:id="@+id/gaugeGlow"
-                        android:layout_width="140dp"
-                        android:layout_height="140dp"
-                        android:layout_gravity="center"
-                        android:background="@drawable/bg_gauge_glow" />
-
-                    <com.personalguardian.accountability.ui.GaugeRingView
-                        android:id="@+id/gaugeRing"
-                        android:layout_width="120dp"
-                        android:layout_height="120dp" />
-                </FrameLayout>
+                <View
+                    android:id="@+id/statusDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/dot_status_online" />
 
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginStart="20dp"
                     android:orientation="vertical">
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Today"
+                        android:text="@string/app_name"
+                        android:textColor="@color/dash_text_primary"
+                        android:textSize="26sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.02" />
+
+                    <TextView
+                        android:id="@+id/statusSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="SYSTEM ONLINE"
+                        android:textColor="@color/dash_neon_cyan"
+                        android:textSize="10sp"
+                        android:letterSpacing="0.15"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pauseButton"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_dash_pill_magenta"
+                    android:textColor="@color/dash_neon_magenta"
+                    android:text="Freeze"
+                    tools:text="Freeze" />
+            </LinearLayout>
+
+            <!-- Telemetry strip: small, real status chips (not decoration —
+                 each reflects an actual permission/feature flag), the kind
+                 of "systems check" readout a HUD always has along one edge. -->
+            <LinearLayout
+                android:id="@+id/telemetryRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/telemetryVoice"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_glass_card_accent"
+                    android:padding="8dp"
+                    android:gravity="center"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="9sp"
+                    android:letterSpacing="0.08"
+                    android:textStyle="bold"
+                    tools:text="VOICE: READY" />
+
+                <TextView
+                    android:id="@+id/telemetryAccessibility"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_glass_card_accent"
+                    android:padding="8dp"
+                    android:gravity="center"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="9sp"
+                    android:letterSpacing="0.08"
+                    android:textStyle="bold"
+                    tools:text="ACCESS: FULL" />
+
+                <TextView
+                    android:id="@+id/telemetryDrive"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_glass_card_accent"
+                    android:padding="8dp"
+                    android:gravity="center"
+                    android:textColor="@color/dash_text_secondary"
+                    android:textSize="9sp"
+                    android:letterSpacing="0.08"
+                    android:textStyle="bold"
+                    tools:text="DRIVE: SYNCED" />
+            </LinearLayout>
+
+            <!-- Jarvis voice entry point: the same hands-free conversation the
+                 floater's tap opens, also reachable without leaving the floater
+                 hidden or relying on finding the bubble on screen. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/talkToGuardianButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:minHeight="56dp"
+                android:background="@drawable/bg_dash_pill_cyan"
+                android:textColor="@color/dash_neon_cyan"
+                android:textStyle="bold"
+                android:letterSpacing="0.03"
+                android:text="⚡  ENGAGE J.A.R.V.I.S." />
+
+            <!-- Hero core: the arc-reactor centerpiece. Everything here is
+                 layered dead-center in a square FrameLayout — radar rings,
+                 then the rotating tick bezel, then the glow, then the real
+                 data ring, then a transparent-center digital readout. -->
+            <LinearLayout
+                android:id="@+id/gaugeCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="vertical"
+                android:background="@drawable/bg_glass_card"
+                android:padding="16dp">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="270dp">
+
+                    <View
+                        android:layout_width="254dp"
+                        android:layout_height="254dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_hud_radar_rings" />
+
+                    <com.personalguardian.accountability.ui.HudTickRingView
+                        android:id="@+id/hudTickRing"
+                        android:layout_width="220dp"
+                        android:layout_height="220dp"
+                        android:layout_gravity="center" />
+
+                    <View
+                        android:id="@+id/gaugeGlow"
+                        android:layout_width="210dp"
+                        android:layout_height="210dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_gauge_glow" />
+
+                    <com.personalguardian.accountability.ui.GaugeRingView
+                        android:id="@+id/gaugeRing"
+                        android:layout_width="180dp"
+                        android:layout_height="180dp"
+                        android:layout_gravity="center" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:orientation="vertical"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/coreMinutesValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/dash_text_primary"
+                            android:textSize="40sp"
+                            android:textStyle="bold"
+                            android:fontFamily="sans-serif-condensed"
+                            tools:text="25" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MIN MONITORED TODAY"
+                            android:textColor="@color/dash_text_secondary"
+                            android:textSize="9sp"
+                            android:letterSpacing="0.12"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- Legend chips, directly below the ring rather than
+                     overlapping it — the same useful/waste data the old
+                     side-by-side text showed, now read as a HUD key. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal"
+                    android:gravity="center">
+
+                    <TextView
+                        android:id="@+id/usefulValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="18dp"
+                        android:gravity="center_vertical"
+                        android:textColor="@color/dash_neon_cyan"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        tools:text="● Useful: 18m" />
+
+                    <TextView
+                        android:id="@+id/wasteValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:textColor="@color/dash_neon_magenta"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        tools:text="● Wasted: 7m" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/distractionValue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:textColor="@color/dash_text_secondary"
+                android:textSize="12sp"
+                tools:text="Total monitored time: 25m" />
+
+            <!-- Study / work target card -->
+            <FrameLayout
+                android:id="@+id/targetCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_glass_card"
+                android:padding="18dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/study_target_label"
                         android:textColor="@color/dash_text_secondary"
                         android:textSize="12sp" />
 
                     <TextView
-                        android:id="@+id/usefulValue"
+                        android:id="@+id/targetValue"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:textColor="@color/dash_neon_cyan"
-                        android:textStyle="bold"
-                        android:textSize="15sp"
-                        tools:text="Useful: 18m" />
-
-                    <TextView
-                        android:id="@+id/wasteValue"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/dash_neon_magenta"
-                        android:textStyle="bold"
-                        android:textSize="15sp"
-                        tools:text="Wasted: 7m" />
-
-                    <TextView
-                        android:id="@+id/distractionValue"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
                         android:textColor="@color/dash_text_primary"
-                        android:textSize="13sp"
-                        tools:text="Total monitored time: 25m" />
+                        android:textSize="16sp"
+                        tools:text="Not set" />
                 </LinearLayout>
-            </LinearLayout>
-        </FrameLayout>
+            </FrameLayout>
 
-        <!-- Study / work target card -->
-        <FrameLayout
-            android:id="@+id/targetCard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_dash_card"
-            android:padding="18dp">
+            <!-- Quick actions grid -->
+            <LinearLayout
+                android:id="@+id/quickActionsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/aiTutorButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_dash_pill_cyan"
+                    android:textColor="@color/dash_neon_cyan"
+                    android:text="AI Tutor" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/alarmsButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_dash_pill_cyan"
+                    android:textColor="@color/dash_neon_cyan"
+                    android:text="Alarms" />
+            </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/navColumn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/selectAppsButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/study_target_label"
-                    android:textColor="@color/dash_text_secondary"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/targetValue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_glass_card_accent"
                     android:textColor="@color/dash_text_primary"
-                    android:textSize="16sp"
-                    tools:text="Not set" />
+                    android:text="@string/select_apps_to_monitor" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setTargetButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_glass_card_accent"
+                    android:textColor="@color/dash_text_primary"
+                    android:text="@string/set_study_target" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/reportsButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_glass_card_accent"
+                    android:textColor="@color/dash_text_primary"
+                    android:text="@string/view_reports" />
             </LinearLayout>
-        </FrameLayout>
-
-        <!-- Quick actions grid -->
-        <LinearLayout
-            android:id="@+id/quickActionsRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/aiTutorButton"
-                android:layout_width="0dp"
+                android:id="@+id/settingsButton"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_dash_pill_cyan"
-                android:textColor="@color/dash_neon_cyan"
-                android:text="AI Tutor" />
+                android:layout_marginTop="6dp"
+                android:textColor="@color/dash_text_secondary"
+                android:text="@string/settings" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/alarmsButton"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/permissionWarning"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_dash_pill_cyan"
-                android:textColor="@color/dash_neon_cyan"
-                android:text="Alarms" />
+                android:layout_marginTop="12dp"
+                android:textColor="@color/dash_neon_magenta"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:visibility="visible"
+                tools:text="One or more permissions were revoked — monitoring is paused." />
+
         </LinearLayout>
+    </ScrollView>
 
-        <LinearLayout
-            android:id="@+id/navColumn"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+    <!-- Fixed HUD overlay: scanline + four targeting-reticle corners. Sits
+         above the scrolling content, never intercepts touches. -->
+    <View
+        android:id="@+id/hudScanline"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_hud_scanline"
+        android:clickable="false"
+        android:focusable="false" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/selectAppsButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_dash_card_accent"
-                android:textColor="@color/dash_text_primary"
-                android:text="@string/select_apps_to_monitor" />
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="10dp"
+        android:rotation="0"
+        android:src="@drawable/bg_hud_bracket"
+        android:importantForAccessibility="no" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/setTargetButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_dash_card_accent"
-                android:textColor="@color/dash_text_primary"
-                android:text="@string/set_study_target" />
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="10dp"
+        android:rotation="90"
+        android:src="@drawable/bg_hud_bracket"
+        android:importantForAccessibility="no" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/reportsButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_dash_card_accent"
-                android:textColor="@color/dash_text_primary"
-                android:text="@string/view_reports" />
-        </LinearLayout>
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="10dp"
+        android:rotation="180"
+        android:src="@drawable/bg_hud_bracket"
+        android:importantForAccessibility="no" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/settingsButton"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/dash_text_secondary"
-            android:text="@string/settings" />
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="10dp"
+        android:rotation="270"
+        android:src="@drawable/bg_hud_bracket"
+        android:importantForAccessibility="no" />
 
-        <TextView
-            android:id="@+id/permissionWarning"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/dash_neon_magenta"
-            android:textSize="13sp"
-            android:visibility="gone"
-            tools:visibility="visible"
-            tools:text="One or more permissions were revoked — monitoring is paused." />
-
-    </LinearLayout>
-</ScrollView>
+</FrameLayout>

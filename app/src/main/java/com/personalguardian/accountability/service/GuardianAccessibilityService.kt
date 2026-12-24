@@ -17,6 +17,7 @@ import com.personalguardian.accountability.ui.PermissionGateActivity
 import com.personalguardian.accountability.ui.ScrollNudgeActivity
 import com.personalguardian.accountability.util.Constants
 import com.personalguardian.accountability.util.StudyBlock
+import com.personalguardian.accountability.voice.JarvisHeadlessAssistant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -114,10 +115,25 @@ class GuardianAccessibilityService : AccessibilityService() {
         if (packageName != lastLockoutSpokenPackage || now - lastLockoutSpokenAt >= 15_000) {
             lastLockoutSpokenPackage = packageName
             lastLockoutSpokenAt = now
-            val until = StudyBlock.format(app.secureKeyStore.studyBlockEnd)
-            app.voiceController.speak("It's study time. That stays closed until $until.")
+            if (!app.secureKeyStore.voiceReplyEnabled) return true
+            val assistant = JarvisHeadlessAssistant.instanceOrNull()
+            if (assistant != null) {
+                assistant.challengeBlockedApp(appLabel(packageName))
+            } else {
+                val until = StudyBlock.format(app.secureKeyStore.studyBlockEnd)
+                app.voiceController.speak("It's study time. That stays closed until $until.")
+            }
         }
         return true
+    }
+
+    /** Human-readable app name for the spoken challenge/reminder ("Instagram"
+     * rather than "com.instagram.android"); falls back to the raw package
+     * name if the app can't be looked up for some reason. */
+    private fun appLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: Exception) {
+        packageName
     }
 
     private fun handleWindowStateChanged(packageName: String) {
@@ -186,9 +202,14 @@ class GuardianAccessibilityService : AccessibilityService() {
         lastLockoutSpokenPackage = packageName
         lastLockoutSpokenAt = now
         if (!app.secureKeyStore.voiceReplyEnabled) return
-        val minutesLeft = ((remainingMillis + 59_999) / 60_000).toInt().coerceAtLeast(1)
-        val unit = if (minutesLeft == 1) "minute" else "minutes"
-        app.voiceController.speak("Still blocked — $minutesLeft $unit left.")
+        val assistant = JarvisHeadlessAssistant.instanceOrNull()
+        if (assistant != null) {
+            assistant.challengeBlockedApp(appLabel(packageName))
+        } else {
+            val minutesLeft = ((remainingMillis + 59_999) / 60_000).toInt().coerceAtLeast(1)
+            val unit = if (minutesLeft == 1) "minute" else "minutes"
+            app.voiceController.speak("Still blocked — $minutesLeft $unit left.")
+        }
     }
 
     private fun handleScroll(packageName: String) {

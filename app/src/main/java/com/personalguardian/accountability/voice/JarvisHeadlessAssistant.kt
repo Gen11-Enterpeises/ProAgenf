@@ -80,6 +80,10 @@ class JarvisHeadlessAssistant(private val context: Context) {
     private val memoryStore by lazy { AiMemoryStore(context, GuardianApplication.from(context).secureKeyStore) }
     private val messages = mutableListOf<ChatMessage>()
 
+    init {
+        instance = this
+    }
+
     private var latestReportJson: String? = null
     private var todaysEventsSummary: String? = null
     private var contextLoaded = false
@@ -87,6 +91,17 @@ class JarvisHeadlessAssistant(private val context: Context) {
     private var pendingAction: PendingAction? = null
     private var conversationActive = false
     private var consecutiveListenErrors = 0
+
+    // ---- Block/study-block "why do you need this" challenge --------------
+    // Set by [challengeBlockedApp], called from GuardianAccessibilityService
+    // the instant a locked/study-blocked app gets kicked home. Guardian asks
+    // the question out loud right away (no mic needed for that). The *next*
+    // orb tap answers it — startConversation() below routes there instead of
+    // a fresh "what do you need" greeting, since tap-to-talk is deliberate
+    // (see class doc) and this is one question, one pushback, not a new
+    // open-ended conversation.
+    private var awaitingChallengeReason = false
+    private var challengeAppLabel: String? = null
 
     private val stopPhrases = listOf(
         "stop", "stop listening", "that's all", "thats all", "goodbye", "bye", "go to sleep", "quiet", "never mind that"
@@ -107,6 +122,10 @@ class JarvisHeadlessAssistant(private val context: Context) {
                 return
             }
             call = null
+        }
+        if (awaitingChallengeReason) {
+            listenForChallengeAnswer()
+            return
         }
         // A second tap starts over with a fresh greeting.
         if (conversationActive) stopConversation()
@@ -131,6 +150,88 @@ class JarvisHeadlessAssistant(private val context: Context) {
             if (!contextLoaded) loadContext()
             if (!conversationActive) return@launch // stopped while loading
             speak(pickGreeting()) { if (conversationActive) listen() }
+        }
+    }
+
+    /** Called from GuardianAccessibilityService the moment a locked or
+     * study-blocked app gets sent home. Speaks the challenge immediately —
+     * answering it is what the next orb tap is for. */
+    fun challengeBlockedApp(appLabel: String) {
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        if (!keyStore.voiceReplyEnabled) return
+        if (keyStore.openAiApiKey.isNullOrBlank()) {
+            // No AI key means there's no one to hear the justification and
+            // push back — still say something rather than going silent.
+            speakOnce("That's blocked right now — back to studying.")
+            return
+        }
+        awaitingChallengeReason = true
+        challengeAppLabel = appLabel
+        conversationActive = false
+        JarvisVoiceState.update(JarvisVoiceState.State.SPEAKING)
+        voiceController.speak("(stern) Why do you need $appLabel right now? Tap me and tell me.") {
+            JarvisVoiceState.update(JarvisVoiceState.State.IDLE)
+        }
+    }
+
+    private fun listenForChallengeAnswer() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            speakOnce("I need microphone permission first — open Guardian once and grant it, then tap me again.")
+            return
+        }
+        conversationActive = true
+        consecutiveListenErrors = 0
+        JarvisVoiceState.update(JarvisVoiceState.State.LISTENING)
+        voiceController.startListening(
+            onResult = { text ->
+                consecutiveListenErrors = 0
+                handleChallengeAnswer(text)
+            },
+            onError = {
+                consecutiveListenErrors++
+                if (consecutiveListenErrors < 4) {
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed({ listenForChallengeAnswer() }, 500)
+                } else {
+                    consecutiveListenErrors = 0
+                    awaitingChallengeReason = false
+                    conversationActive = false
+                    reply("Tap me when you're ready to tell me.", endsConversation = true)
+                }
+            }
+        )
+    }
+
+    /** One question, one pushback, done — not an open-ended argument. */
+    private fun handleChallengeAnswer(text: String) {
+        val appLabel = challengeAppLabel ?: "that app"
+        awaitingChallengeReason = false
+        challengeAppLabel = null
+        val keyStore = GuardianApplication.from(context).secureKeyStore
+        val apiKey = keyStore.openAiApiKey
+        if (apiKey.isNullOrBlank()) {
+            reply("Back to studying — that's what this block is for.", endsConversation = true)
+            return
+        }
+        JarvisVoiceState.update(JarvisVoiceState.State.THINKING)
+        scope.launch {
+            val systemPrompt = "You are Guardian, a strict but caring accountability coach speaking " +
+                "out loud. The user just tried to open \"$appLabel\" during a block they set for " +
+                "themselves, and said this when asked why: \"$text\". Reply in one or two short " +
+                "sentences: briefly acknowledge the reason without shaming them, then firmly redirect " +
+                "them back to studying or work right now. No lecture, no moralizing, vary your " +
+                "phrasing each time. No emotion tag needed."
+            val replyText = withContext(Dispatchers.IO) {
+                runCatching {
+                    AiChatClient().send(
+                        apiKey, systemPrompt, listOf(ChatMessage("user", text)),
+                        baseUrl = keyStore.aiBaseUrl, model = keyStore.aiModel
+                    )
+                }.getOrElse { "Noted — but that stays closed right now. Back to studying." }
+            }
+            reply(replyText, endsConversation = true)
         }
     }
 
@@ -934,5 +1035,18 @@ class JarvisHeadlessAssistant(private val context: Context) {
         } catch (t: Throwable) {
             reply("Couldn't open a browser for that search.")
         }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: JarvisHeadlessAssistant? = null
+
+        /** The assistant instance behind the floating orb, if the foreground
+         * service (and so the floater) is alive this process — used by
+         * GuardianAccessibilityService to speak a block/study-block
+         * challenge through the same voice path the orb already uses,
+         * instead of a second separate one. Null only if the floater has
+         * never been shown yet (overlay permission missing, feature off). */
+        fun instanceOrNull(): JarvisHeadlessAssistant? = instance
     }
 }

@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var statusPulseAnimator: ObjectAnimator? = null
     private var gaugeGlowAnimator: ObjectAnimator? = null
+    private var scanlineAnimator: ObjectAnimator? = null
     private var entranceAnimationPlayed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         statusPulseAnimator?.cancel()
         gaugeGlowAnimator?.cancel()
+        scanlineAnimator?.cancel()
         super.onDestroy()
     }
 
@@ -87,6 +89,19 @@ class MainActivity : AppCompatActivity() {
             duration = 2600L
             repeatCount = ValueAnimator.INFINITE
             start()
+        }
+        // The scanline's own height (2dp) is its travel step; it slides from
+        // just above the screen to just past the bottom, then jumps back —
+        // a one-way sweep repeated, not a ping-pong, closer to how an actual
+        // radar/HUD scan reads.
+        binding.root.post {
+            val travel = binding.root.height.toFloat()
+            if (travel <= 0f) return@post
+            scanlineAnimator = ObjectAnimator.ofFloat(binding.hudScanline, View.TRANSLATION_Y, -20f, travel).apply {
+                duration = 3200L
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
         }
     }
 
@@ -137,13 +152,31 @@ class MainActivity : AppCompatActivity() {
             binding.statusDot.background?.mutate()?.setTint(resources.getColor(com.personalguardian.accountability.R.color.dash_neon_green, theme))
         }
 
+        // Telemetry strip: real flags, not decoration.
+        val voiceReady = keyStore.hasAiKey()
+        binding.telemetryVoice.text = if (voiceReady) "VOICE: READY" else "VOICE: NO KEY"
+        binding.telemetryVoice.setTextColor(
+            resources.getColor(if (voiceReady) com.personalguardian.accountability.R.color.dash_neon_cyan else com.personalguardian.accountability.R.color.dash_text_secondary, theme)
+        )
+        val accessibilityOn = PermissionUtils.isAccessibilityServiceEnabled(this)
+        binding.telemetryAccessibility.text = if (accessibilityOn) "ACCESS: FULL" else "ACCESS: OFF"
+        binding.telemetryAccessibility.setTextColor(
+            resources.getColor(if (accessibilityOn) com.personalguardian.accountability.R.color.dash_neon_cyan else com.personalguardian.accountability.R.color.dash_neon_magenta, theme)
+        )
+        val driveOn = keyStore.driveSyncEnabled && keyStore.isDriveSignedIn()
+        binding.telemetryDrive.text = if (driveOn) "DRIVE: SYNCED" else "DRIVE: OFF"
+        binding.telemetryDrive.setTextColor(
+            resources.getColor(if (driveOn) com.personalguardian.accountability.R.color.dash_neon_cyan else com.personalguardian.accountability.R.color.dash_text_secondary, theme)
+        )
+
         lifecycleScope.launch {
             val totals = app.repository.usefulWasteTotalsToday()
             binding.gaugeRing.setValues(totals.usefulMinutes, totals.wasteMinutes, totals.unknownMinutes)
-            binding.usefulValue.text = "Useful: ${TimeUtils.formatMinutes(totals.usefulMinutes)}"
-            binding.wasteValue.text = "Wasted: ${TimeUtils.formatMinutes(totals.wasteMinutes)}"
+            binding.usefulValue.text = "● Useful: ${TimeUtils.formatMinutes(totals.usefulMinutes)}"
+            binding.wasteValue.text = "● Wasted: ${TimeUtils.formatMinutes(totals.wasteMinutes)}"
 
             val usedMinutes = app.repository.totalDistractionMinutesToday()
+            binding.coreMinutesValue.text = usedMinutes.toString()
             binding.distractionValue.text = "Total monitored time: ${TimeUtils.formatMinutes(usedMinutes)}"
 
             val target = app.repository.observeTodayTarget().first()

@@ -14,8 +14,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** The floating orb: a glowing core, two counter-rotating arc rings and a cloud
- * of orbiting particles. Colour and speed follow the voice conversation. */
+/** The floating orb: an arc-reactor rim of machined tick marks, a rotating
+ * hex core plate, two counter-rotating arc rings and a cloud of orbiting
+ * particles, all converging on a bright white-hot center. Colour and speed
+ * follow the voice conversation — this is deliberately the single most
+ * "look at this" piece of the whole app, so it earns extra layers that a
+ * plain status icon wouldn't. */
 class JarvisOrbView(context: Context) : View(context) {
 
     var voiceState = JarvisVoiceState.State.IDLE
@@ -25,12 +29,12 @@ class JarvisOrbView(context: Context) : View(context) {
 
     private class Particle(val angle: Float, val radius: Float, val speed: Float, val size: Float)
 
-    private val particles = List(42) {
+    private val particles = List(56) {
         Particle(
             Random.nextFloat() * 6.2832f,
-            0.45f + Random.nextFloat() * 0.5f,
+            0.45f + Random.nextFloat() * 0.52f,
             (0.3f + Random.nextFloat()) * if (it % 3 == 0) -1f else 1f,
-            0.008f + Random.nextFloat() * 0.018f
+            0.006f + Random.nextFloat() * 0.016f
         )
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -38,8 +42,17 @@ class JarvisOrbView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
+    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val hexPlate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bounds = RectF()
+    private val hexPath = android.graphics.Path()
     private var glowColor = 0
     private var phase = 0f
     private var lastFrame = SystemClock.uptimeMillis()
@@ -70,11 +83,20 @@ class JarvisOrbView(context: Context) : View(context) {
         if (color != glowColor) {
             glowColor = color
             glow.shader = RadialGradient(
-                cx, cy, r, intArrayOf(withAlpha(color, 150), withAlpha(color, 40), 0),
+                cx, cy, r * 1.15f, intArrayOf(withAlpha(color, 170), withAlpha(color, 50), 0),
                 floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
             )
         }
         canvas.drawCircle(cx, cy, r, glow)
+
+        // Outer bezel: a machined rim of tick marks, like a reactor housing —
+        // every 4th tick longer and brighter, the rest dim and short.
+        drawBezelTicks(canvas, cx, cy, r, color, -phase * 12f)
+
+        // A faint rotating hexagon "core plate" behind the arcs — the one
+        // piece that reads as mechanical rather than purely a glow.
+        hexPlate.color = withAlpha(color, 90)
+        drawHexPlate(canvas, cx, cy, r * 0.58f, phase * 10f)
 
         ring.color = color
         ring.strokeWidth = r * 0.05f
@@ -101,6 +123,40 @@ class JarvisOrbView(context: Context) : View(context) {
     private fun drawArcs(canvas: Canvas, cx: Float, cy: Float, radius: Float, start: Float, count: Int, sweep: Float) {
         bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
         repeat(count) { canvas.drawArc(bounds, start + it * 360f / count, sweep, false, ring) }
+    }
+
+    /** 24 ticks evenly spaced around the rim; every 4th one taller and fully
+     * bright, the rest short and dim — the "machined housing" look. */
+    private fun drawBezelTicks(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int, rotationDeg: Float) {
+        val count = 24
+        val outer = r * 0.98f
+        repeat(count) { i ->
+            val major = i % 4 == 0
+            val inner = if (major) r * 0.86f else r * 0.91f
+            tick.strokeWidth = if (major) 3f else 1.5f
+            tick.color = withAlpha(color, if (major) 220 else 90)
+            val angle = Math.toRadians((rotationDeg + i * 360f / count).toDouble())
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            canvas.drawLine(
+                cx + cosA * inner, cy + sinA * inner,
+                cx + cosA * outer, cy + sinA * outer,
+                tick
+            )
+        }
+    }
+
+    /** A thin rotating hexagon outline, purely decorative — the "reactor
+     * core plate" a plain glowing circle wouldn't have on its own. */
+    private fun drawHexPlate(canvas: Canvas, cx: Float, cy: Float, radius: Float, rotationDeg: Float) {
+        hexPath.reset()
+        for (i in 0..6) {
+            val angle = Math.toRadians((rotationDeg + i * 60f).toDouble())
+            val x = cx + cos(angle).toFloat() * radius
+            val y = cy + sin(angle).toFloat() * radius
+            if (i == 0) hexPath.moveTo(x, y) else hexPath.lineTo(x, y)
+        }
+        canvas.drawPath(hexPath, hexPlate)
     }
 
     private fun withAlpha(color: Int, alpha: Int) =
