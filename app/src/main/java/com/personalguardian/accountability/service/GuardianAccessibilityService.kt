@@ -70,6 +70,20 @@ class GuardianAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString() ?: return
 
+        // Seed from whatever event arrives first after the service (re)connects,
+        // not only TYPE_WINDOW_STATE_CHANGED: if you were already sitting in an
+        // app when you flipped Accessibility on, Android doesn't always replay a
+        // window-state event for a window that didn't just change, so
+        // lastExternalPackage could otherwise stay null — "off" as far as
+        // "Explain this screen" could tell — even though Accessibility is
+        // genuinely on. Any event at all tells us who's really in front.
+        if (lastExternalPackage == null &&
+            packageName != applicationContext.packageName &&
+            packageName != "com.android.systemui"
+        ) {
+            lastExternalPackage = packageName
+        }
+
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> handleWindowStateChanged(packageName)
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
@@ -381,6 +395,15 @@ class GuardianAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instanceRef = java.lang.ref.WeakReference(this)
+        // Also seed lastExternalPackage right away from whatever's already on
+        // screen, rather than waiting for the next app switch — belt-and-braces
+        // with the onAccessibilityEvent seed above, for the same reason.
+        val seedRoot = rootInActiveWindow
+        val seedPackage = seedRoot?.packageName?.toString()
+        @Suppress("DEPRECATION") seedRoot?.recycle()
+        if (seedPackage != null && seedPackage != applicationContext.packageName && seedPackage != "com.android.systemui") {
+            lastExternalPackage = seedPackage
+        }
         // Make sure the foreground service (and thus accurate session timers) is
         // running whenever the accessibility service is alive.
         GuardianForegroundService.start(applicationContext)

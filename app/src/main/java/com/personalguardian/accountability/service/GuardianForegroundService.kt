@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -36,9 +37,36 @@ class GuardianForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(Constants.FOREGROUND_NOTIFICATION_ID, buildNotification("Guardian is active"))
+        startForegroundWithTypes(buildNotification("Guardian is active"))
         startRefreshLoop()
         showOrRefreshFloatingBot()
+    }
+
+    /**
+     * Declaring only "specialUse" here (no "microphone") is what was silently
+     * breaking the floater's hearing: from Android 14 on, mic capture from a
+     * background process (you tapped the orb while Instagram, not Guardian,
+     * was in front) is only allowed when the foreground service that's keeping
+     * the app alive declares the microphone type — otherwise SpeechRecognizer's
+     * underlying AudioRecord never actually captures anything and every listen
+     * attempt ends in onError, which is exactly what "I'll stop listening for
+     * now" meant. specialUse is still declared too, since that's what covers
+     * the plain "keep session timers accurate" reason this service exists.
+     */
+    private fun startForegroundWithTypes(notification: Notification) {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> startForeground(
+                Constants.FOREGROUND_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> startForeground(
+                Constants.FOREGROUND_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+            else -> startForeground(Constants.FOREGROUND_NOTIFICATION_ID, notification)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

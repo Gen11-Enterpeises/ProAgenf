@@ -40,11 +40,20 @@ class VoiceController(private val context: Context) {
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
 
+        // EXTRA_PREFER_OFFLINE used to be set here. On a phone with no offline
+        // speech-recognition language pack downloaded (the common case —
+        // that's a separate download most people never make), it doesn't fall
+        // back to the network: it just fails every single time, silently,
+        // which is exactly what "never hears me" looked like. Online
+        // recognition is already fine privacy-wise here since every other
+        // voice feature (the AI reply itself, Fish Audio) already leaves the
+        // device.
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
         }
 
         r.setRecognitionListener(object : android.speech.RecognitionListener {

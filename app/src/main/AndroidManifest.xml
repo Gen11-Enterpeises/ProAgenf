@@ -47,6 +47,7 @@
 
     <!-- The one-shot, user-approved screenshot (ScreenCaptureService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- "Call X" / "message X" voice or text commands — both always require an
          explicit "yes" from you first (see AiTutorActivity's pendingAction
@@ -146,10 +147,10 @@
         <service
             android:name=".service.GuardianForegroundService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Shows a persistent notification with the user's remaining distraction-app time so the app can keep accurate session timers while in the background." />
+                android:value="Shows a persistent notification with the user's remaining distraction-app time so the app can keep accurate session timers while in the background, and lets the floating assistant listen when you tap it from another app." />
         </service>
 
         <service
